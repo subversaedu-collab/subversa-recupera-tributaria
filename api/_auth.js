@@ -4,14 +4,17 @@
 // cookie HttpOnly assinado com HMAC (SESSION_SECRET) contendo id/email do
 // usuário e expiração; o access token do Supabase não vai para o navegador.
 import { createHmac, createHash, timingSafeEqual } from "node:crypto";
+import { diagnosticoEnv, lerEnv } from "./_env.js";
 
 export const COOKIE_SESSAO = "apurador_sessao";
 const DURACAO_MAXIMA_SEGUNDOS = 12 * 60 * 60; // teto de 12h por sessão
 
+export const VARIAVEIS_AUTH = ["SUPABASE_URL", "SUPABASE_ANON_KEY", "SESSION_SECRET"];
+export function diagnosticoAuth() { return diagnosticoEnv(VARIAVEIS_AUTH); }
 export function authConfigurada() {
-  return Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY && process.env.SESSION_SECRET);
+  return VARIAVEIS_AUTH.every((nome) => Boolean(lerEnv(nome)));
 }
-function segredo() { return process.env.SESSION_SECRET || null; }
+function segredo() { return lerEnv("SESSION_SECRET") || null; }
 export function igualSeguro(a, b) {
   if (typeof a !== "string" || typeof b !== "string") return false;
   const ha = createHash("sha256").update(a).digest();
@@ -52,7 +55,7 @@ export function usuarioDaSessao(req) {
 export function autenticado(req) { return Boolean(usuarioDaSessao(req)); }
 function atributosCookie(req, maxAge) {
   const proto = req.headers?.["x-forwarded-proto"] || "";
-  const seguro = proto === "https" || process.env.VERCEL === "1" || process.env.NETLIFY === "true" || process.env.NODE_ENV === "production";
+  const seguro = proto === "https" || lerEnv("VERCEL") === "1" || lerEnv("NETLIFY") === "true" || lerEnv("NODE_ENV") === "production";
   return ["HttpOnly", "Path=/", "SameSite=Lax", `Max-Age=${maxAge}`, ...(seguro ? ["Secure"] : [])].join("; ");
 }
 export function cookieSessao(req, usuario, duracaoSegundos) {

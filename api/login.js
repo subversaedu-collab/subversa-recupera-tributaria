@@ -1,4 +1,5 @@
-import { authConfigurada, cookieSessao, usuarioDaSessao } from "./_auth.js";
+import { authConfigurada, cookieSessao, diagnosticoAuth, usuarioDaSessao } from "./_auth.js";
+import { lerEnv } from "./_env.js";
 
 // Login Supabase Auth email/senha, validado só no servidor.
 // GET  -> estado da sessão, para o front decidir login x dashboard.
@@ -8,7 +9,7 @@ import { authConfigurada, cookieSessao, usuarioDaSessao } from "./_auth.js";
 export default async function handler(req, res) {
   if (req.method === "GET") {
     const usuario = usuarioDaSessao(req);
-    return res.status(200).json({ autenticado: Boolean(usuario), configurado: authConfigurada(), usuario: usuario ? { id: usuario.id, email: usuario.email } : null });
+    return res.status(200).json({ autenticado: Boolean(usuario), configurado: authConfigurada(), configuracao: diagnosticoAuth(), usuario: usuario ? { id: usuario.id, email: usuario.email } : null });
   }
   if (req.method !== "POST") return res.status(405).json({ erro: "POST" });
   if (!authConfigurada()) {
@@ -17,8 +18,8 @@ export default async function handler(req, res) {
   const email = String(req.body?.email || "").trim().toLowerCase();
   const senha = req.body?.senha ?? req.body?.password;
   if (!email || typeof senha !== "string" || !senha) return res.status(400).json({ erro: "informe email e senha" });
-  const url = process.env.SUPABASE_URL.replace(/\/$/, "");
-  const anonKey = process.env.SUPABASE_ANON_KEY;
+  const url = lerEnv("SUPABASE_URL").replace(/\/$/, "");
+  const anonKey = lerEnv("SUPABASE_ANON_KEY");
   let resposta;
   try {
     resposta = await fetch(`${url}/auth/v1/token?grant_type=password`, {

@@ -1,5 +1,6 @@
 import { rest } from "./_supabase.js";
 import { exigirSessao, igualSeguro } from "./_auth.js";
+import { lerEnv } from "./_env.js";
 
 // Gravação de agregados processados no navegador. XML bruto nunca entra.
 // Protocolo é o índice único: upsert sem duplicar e sem zerar a base antiga.
@@ -8,7 +9,8 @@ import { exigirSessao, igualSeguro } from "./_auth.js";
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ erro: "POST" });
   if (!exigirSessao(req, res)) return;
-  if (!process.env.IMPORT_TOKEN || !igualSeguro(req.headers["x-import-token"], process.env.IMPORT_TOKEN)) {
+  const importToken = lerEnv("IMPORT_TOKEN");
+  if (!importToken || !igualSeguro(req.headers["x-import-token"], importToken)) {
     return res.status(401).json({ erro: "token de importação inválido" });
   }
   const { lote, rubricas = [], eventos = [] } = req.body || {};

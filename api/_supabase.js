@@ -1,8 +1,10 @@
+import { lerEnv } from "./_env.js";
+
 // Cliente mínimo do Supabase via REST. A service role fica só no servidor
 // (variáveis da Vercel), nunca no navegador.
 export function supabase() {
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const url = lerEnv("SUPABASE_URL");
+  const key = lerEnv("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !key) throw new Error("SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY não configuradas");
   return { url: url.replace(/\/$/, ""), key };
 }

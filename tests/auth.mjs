@@ -59,6 +59,11 @@ assert.match(setCookie, /SameSite=Lax/);
 const cookie = setCookie.split(";")[0];
 
 res = mockRes();
+await login(req(), res);
+assert.deepEqual(res.corpo.configuracao, { SUPABASE_URL: true, SUPABASE_ANON_KEY: true, SESSION_SECRET: true });
+assert.ok(!JSON.stringify(res.corpo).includes("anon-de-teste-local"), "diagnóstico não expõe valores");
+
+res = mockRes();
 await login(req({ headers: { cookie } }), res);
 assert.equal(res.corpo.autenticado, true);
 assert.equal(res.corpo.usuario.id, "user-123");
@@ -81,6 +86,10 @@ assert.equal(res.statusCode, 200);
 assert.match(res.headers["set-cookie"], /Max-Age=0/);
 
 delete process.env.SUPABASE_ANON_KEY;
+res = mockRes();
+await login(req(), res);
+assert.equal(res.corpo.configurado, false);
+assert.deepEqual(res.corpo.configuracao, { SUPABASE_URL: true, SUPABASE_ANON_KEY: false, SESSION_SECRET: true });
 res = mockRes();
 await login(req({ method: "POST", body: { email: "a@b.com", senha: "qualquer" } }), res);
 assert.equal(res.statusCode, 503, "sem SUPABASE_ANON_KEY = 503");
