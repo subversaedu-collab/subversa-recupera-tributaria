@@ -233,7 +233,7 @@ export function rubricasDoCadastro(rows) {
 }
 
 // --- resolução de rubrica (vigente/sem-data/só-código/férias-F) ---
-function indiceRubricas(rubricas) {
+export function indiceRubricas(rubricas) {
   const idx = {}, porCod = {};
   for (const r of rubricas) {
     const chave = normIdeCod(`${r.ide_tab_rubr}|${r.cod_rubr}`);

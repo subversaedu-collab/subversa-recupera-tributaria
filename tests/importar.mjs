@@ -44,7 +44,11 @@ globalThis.fetch = async (url, opcoes = {}) => {
   chamadas.push({ url, opcoes });
   const json = async (dados) => ({ ok: true, status: 200, text: async () => JSON.stringify(dados), json: async () => dados });
   if (url.includes("/auth/v1/token")) return json({ expires_in: 3600, user: { id: "user-123", email: "eduardo@exemplo.com" } });
-  if (url.includes("rubricas_s1010?select=")) return json([{ ide_tab_rubr: "1", cod_rubr: "9002", ini_valid: "2024-01", triagem_manual: true }]);
+  if (url.includes("rubricas_s1010?select=")) return json([
+    { ide_tab_rubr: "1", cod_rubr: "9002", ini_valid: "2024-01", fim_valid: "9999-12", cod_inc_cp: "11", triagem_manual: true },
+    { ide_tab_rubr: "1", cod_rubr: "9003", ini_valid: "2024-01", fim_valid: "9999-12", cod_inc_cp: "11", triagem_manual: false },
+    { ide_tab_rubr: "1", cod_rubr: "9004", ini_valid: "2024-01", fim_valid: "9999-12", cod_inc_cp: "21", triagem_manual: false },
+  ]);
   if (url.includes("lotes_importacao") && opcoes.method === "POST") return json([{ id: "lote-1" }]);
   if (url.includes("eventos_esocial?on_conflict")) {
     const corpo = JSON.parse(opcoes.body);
@@ -104,4 +108,33 @@ assert.equal(res.corpo.gravados, 1, "protocolo repetido no chunk grava uma vez")
 const postBasesDup = chamadas.filter((c) => c.url.includes("bases_s5001_tpvalor?on_conflict") && c.opcoes.method === "POST");
 assert.deepEqual(JSON.parse(postBasesDup[0].opcoes.body).map((b) => [b.tp_valor, b.valor]), [[11, 4000], [33, 165]], "servidor soma tpValor repetido");
 
-console.log("importar: parser, tpValor repetido somado, reimportação segura, sessão sem token, bulk upsert e triagem manual OK");
+// Seed só no banco + reimportação só de XMLs: parser não conhece a rubrica
+// 9003/9004F, manda cod_inc_cp nulo; servidor resolve pelo cadastro do
+// Supabase (incl. férias-F) e a analítica não zera.
+chamadas.length = 0;
+const movSemCadastro = {
+  tipo_evento: "S-1200", protocolo: "ID-SEM-CADASTRO", competencia: "2026-06",
+  cpf_hash: mov.cpf_hash, cpf_mascarado: mov.cpf_mascarado, vigente: true,
+  itens: [
+    { competencia: "2026-06", cpf_hash: mov.cpf_hash, cpf_mascarado: mov.cpf_mascarado,
+      ide_tab_rubr: "1", cod_rubr: "9003", ini_valid_rubr: null,
+      rubrica_ide_tab: null, rubrica_cod: null, rubrica_ini_valid: null,
+      cod_inc_cp: null, valor_verba: 1000, valor_tributado: 1000 },
+    { competencia: "2026-06", cpf_hash: mov.cpf_hash, cpf_mascarado: mov.cpf_mascarado,
+      ide_tab_rubr: "1", cod_rubr: "9004F", ini_valid_rubr: null,
+      rubrica_ide_tab: null, rubrica_cod: null, rubrica_ini_valid: null,
+      cod_inc_cp: null, valor_verba: 500, valor_tributado: 500 },
+  ],
+  bases: [], fechamento: null,
+};
+res = mockRes();
+await importar(req({ headers: { cookie }, body: { lote_id: "lote-1", eventos: [movSemCadastro] } }), res);
+assert.equal(res.statusCode, 200, "importar só XML com cadastro no banco funciona");
+assert.equal(res.corpo.itens_resolvidos_cadastro, 2, "servidor resolveu os 2 itens pelo cadastro");
+const postItens = chamadas.find((c) => c.url.includes("itens_movimento") && c.opcoes.method === "POST");
+const itensGravados = JSON.parse(postItens.opcoes.body);
+assert.deepEqual(itensGravados.map((i) => [i.cod_rubr, i.cod_inc_cp, i.rubrica_cod]),
+  [["9003", "11", "9003"], ["9004F", "21", "9004"]],
+  "cod_inc_cp e rubrica resolvida gravados (férias-F inclusive)");
+
+console.log("importar: parser, tpValor repetido somado, reimportação segura, sessão sem token, bulk upsert, triagem manual e resolução pelo cadastro do banco OK");

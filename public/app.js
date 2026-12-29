@@ -211,6 +211,15 @@ async function processarArquivos(arquivos, aoProgresso) {
     if (feito % 200 === 0) { aoProgresso(feito, arquivos.length); await new Promise((r) => setTimeout(r)); }
   }
   aoProgresso(arquivos.length, arquivos.length);
+  // Cadastro que já está no Supabase (ex.: seed das 470) também resolve a
+  // analítica, mesmo reimportando só XMLs sem o arquivo do Cadastro_S1010.
+  try {
+    const r = await fetch("/api/modulo?nome=rubricas");
+    if (r.ok) {
+      const dados = await r.json();
+      for (const rub of dados.linhas || []) rubricasCadastro.push(rub);
+    }
+  } catch { /* servidor resolve pelo cadastro do banco de qualquer forma */ }
   return montarCarga({ eventos, rubricasCadastro, ignorados });
 }
 
