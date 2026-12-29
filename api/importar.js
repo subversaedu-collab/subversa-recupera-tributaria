@@ -3,7 +3,7 @@ import { exigirSessao, igualSeguro } from "./_auth.js";
 
 // Gravação de agregados processados no navegador. XML bruto nunca entra.
 // Protocolo é o índice único: upsert sem duplicar e sem zerar a base antiga.
-// Rota protegida pela sessão provisória (APP_PASSWORD) e, além dela,
+// Rota protegida pela sessão Supabase Auth e, além dela,
 // pelo IMPORT_TOKEN no servidor — as duas portas, não uma ou outra.
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ erro: "POST" });

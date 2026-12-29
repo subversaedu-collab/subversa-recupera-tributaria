@@ -93,3 +93,20 @@ senha e trocá-la invalida as sessões). `/api/modulo` e `/api/importar`
 exigem sessão válida — a importação mantém também o `IMPORT_TOKEN`.
 Sem `APP_PASSWORD` configurada, a API responde 503 e nada abre.
 Não substitui o login definitivo com usuários e papéis da etapa 2.
+
+
+## Pivot: Supabase Auth no lugar da senha provisória (29/12/2026)
+
+A senha única provisória (`APP_PASSWORD`) foi aposentada antes de virar
+custo: a entrada passa a ser Supabase Auth email/senha, que é o objetivo
+final. A tela chama `/api/login`; a função valida em
+`/auth/v1/token?grant_type=password` com `SUPABASE_ANON_KEY` só no
+servidor e emite cookie HttpOnly assinado (`SESSION_SECRET`) com
+id/email e expiração. `/api/modulo` e `/api/importar` exigem sessão
+válida (importar mantém também o `IMPORT_TOKEN`); logout limpa o cookie.
+Usuário criado no painel Supabase em Authentication → Users → Add user,
+com Auto Confirm User, sem confirmação por email. Variáveis Netlify:
+`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SESSION_SECRET` e, para
+dados/importação depois da migration, `SUPABASE_SERVICE_ROLE_KEY` e
+`IMPORT_TOKEN`. Papéis e direitos por usuário ficam para a etapa seguinte,
+sobre esta base.

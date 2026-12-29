@@ -3,9 +3,9 @@
 Etapa 1: front JS responsivo por módulos/cards lazy (GitHub + Netlify) conversando
 com Supabase/PostgreSQL. XML bruto **não** vai para o Supabase: o parser roda no
 navegador e envia só agregados processados. CPF só como hash + máscara.
-Login de verdade e direitos de acesso entram depois do fluxo de importação
-funcionar; antes do deploy, por desencargo, a entrada é protegida por uma
-**senha provisória única** (`APP_PASSWORD` no painel Netlify, nunca no código).
+A entrada é por **Supabase Auth email/senha** (a senha provisória única foi
+aposentada): a função de login valida no servidor e emite cookie HttpOnly
+assinado; nenhuma chave do Supabase vai para o navegador.
 
 ## Estrutura
 
@@ -22,8 +22,12 @@ funcionar; antes do deploy, por desencargo, a entrada é protegida por uma
 
 1. Crie um projeto no Supabase.
 2. Aplique a migration em `supabase/migrations/` (SQL Editor ou Supabase CLI).
-3. Copie a URL do projeto e a chave `service_role` para as variáveis do Netlify
-   (nunca commite a chave; veja `.env.example`).
+3. Crie o usuário de entrada em Authentication → Users → Add user: email e
+   senha, marcando **Auto Confirm User** (sem confirmação por email). Pode ser
+   um email interno, não precisa ser caixa real nesta etapa.
+4. Copie a URL do projeto e as chaves `anon` e `service_role` para as
+   variáveis do Netlify (nunca commite chave nem cole no chat; veja
+   `.env.example`).
 
 ## Setup Netlify (principal)
 
@@ -38,31 +42,28 @@ funcionar; antes do deploy, por desencargo, a entrada é protegida por uma
 2. Configure as mesmas variáveis de ambiente.
 3. Deploy.
 
-## Senha provisória de entrada
+## Autenticação Supabase Auth
 
-Antes de publicar, configure no Netlify (Site configuration → Environment variables):
-
-- `APP_PASSWORD` — senha única de entrada, escolhida por você. Sem ela, a
-  API responde 503 e nada abre; com ela, a tela de login emite um cookie
-  HttpOnly assinado (HMAC, 12h) e `/api/modulo` e `/api/importar` exigem
-  sessão válida. A importação continua exigindo também o `IMPORT_TOKEN`.
-- `SESSION_SECRET` (opcional, recomendado) — segredo de assinatura do
-  cookie. Sem ele, a assinatura deriva da própria `APP_PASSWORD` e trocar
-  a senha invalida as sessões; com ele, troque também o `SESSION_SECRET`
-  para derrubar sessões antigas.
-
-É uma porta provisória, não o login definitivo: sem usuários nem papéis.
-Os arquivos estáticos do front são públicos, mas nenhum dado sai da API
-sem sessão.
+A tela de login pede email/senha e chama `/api/login`; a função autentica em
+`SUPABASE_URL/auth/v1/token?grant_type=password` usando `SUPABASE_ANON_KEY`
+só no servidor e emite um cookie HttpOnly assinado com `SESSION_SECRET`,
+contendo id/email do usuário e expiração. `/api/modulo` e `/api/importar`
+exigem sessão válida; a importação continua exigindo também o
+`IMPORT_TOKEN`. Logout limpa o cookie. Sem as variáveis de autenticação, a
+API responde 503 e nada abre. Papéis/direitos por usuário entram depois,
+sobre esta base.
 
 ## Variáveis de ambiente
 
-Veja `.env.example`. Obrigatórias no servidor:
+Veja `.env.example`. No painel Netlify (Site configuration → Environment
+variables, All scopes, todos os contextos):
 
-- `APP_PASSWORD` (senha provisória de entrada, só no painel Netlify)
-- `SUPABASE_URL`
-- `SUPABASE_SERVICE_ROLE_KEY` (secreta, só no painel Netlify)
-- `IMPORT_TOKEN` (token simples da etapa 1 para a rota de importação)
+- `SUPABASE_URL` — URL do projeto, ex. `https://SEU-PROJETO.supabase.co`
+- `SUPABASE_ANON_KEY` — chave anon, só no servidor
+- `SESSION_SECRET` — valor aleatório longo para assinar o cookie
+- `SUPABASE_SERVICE_ROLE_KEY` — secreta, só para dados/importação depois
+  da migration
+- `IMPORT_TOKEN` — token simples da etapa 1 para a rota de importação
 
 ## Teste de aceite
 

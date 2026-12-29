@@ -14,8 +14,11 @@
 </header>
 <section id="login" hidden>
   <form id="login-form">
-    <h2>Entrada provisória</h2>
-    <p>Informe a senha de acesso definida no painel de deploy (Netlify) (<code>APP_PASSWORD</code>).</p>
+    <h2>Entrar</h2>
+    <p>Use o email e a senha cadastrados no Supabase.</p>
+    <label>Email
+      <input id="login-email" type="email" autocomplete="username" required>
+    </label>
     <label>Senha
       <input id="login-senha" type="password" autocomplete="current-password" required>
     </label>

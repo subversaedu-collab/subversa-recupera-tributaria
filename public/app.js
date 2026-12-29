@@ -1,8 +1,7 @@
 // Front etapa 1: dashboard limpo, módulos lazy (só busca ao clicar),
 // como abrir as abas do Excel. Nenhuma chave do Supabase no navegador.
-// Entrada provisória por senha (APP_PASSWORD no painel de deploy (Netlify)): o front só mostra
-// o dashboard com sessão válida; quem guarda a porta é a API (cookie
-// HttpOnly assinado), não esta tela.
+// Login Supabase Auth email/senha: o front só mostra o dashboard com sessão
+// válida; quem guarda a porta é a API (cookie HttpOnly assinado), não esta tela.
 const MODULOS = [
   { id: "importar", titulo: "Importar XML", desc: "Parser no navegador; só agregados vão ao banco", rota: null },
   { id: "rubricas", titulo: "Cadastro S-1010", desc: "Rubricas e triagem", rota: "/api/modulo?nome=rubricas" },
@@ -25,7 +24,7 @@ function mostrarLogin(mensagem = "") {
   secao.hidden = true;
   sair.hidden = true;
   document.querySelector("#login-erro").textContent = mensagem;
-  document.querySelector("#login-senha").focus();
+  document.querySelector("#login-email").focus();
 }
 
 function mostrarDashboard() {
@@ -40,7 +39,7 @@ async function conferirSessao() {
     const r = await fetch("/api/login");
     const dados = await r.json();
     if (dados.autenticado) return mostrarDashboard();
-    mostrarLogin(dados.configurado ? "" : "APP_PASSWORD ainda não configurada no painel de deploy (Netlify).");
+    mostrarLogin(dados.configurado ? "" : "Autenticação ainda não configurada no painel de deploy (SUPABASE_URL, SUPABASE_ANON_KEY e SESSION_SECRET).");
   } catch {
     mostrarLogin("Não consegui falar com a API de login.");
   }
@@ -48,19 +47,20 @@ async function conferirSessao() {
 
 document.querySelector("#login-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
+  const email = document.querySelector("#login-email").value.trim();
   const senha = document.querySelector("#login-senha").value;
   try {
     const r = await fetch("/api/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ senha }),
+      body: JSON.stringify({ email, senha }),
     });
     const dados = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(dados.erro || r.status);
     document.querySelector("#login-senha").value = "";
     mostrarDashboard();
   } catch (e) {
-    mostrarLogin(e.message === "senha inválida" ? "Senha inválida." : `Não entrou: ${e.message}`);
+    mostrarLogin(e.message === "email ou senha inválidos" ? "Email ou senha inválidos." : `Não entrou: ${e.message}`);
   }
 });
 
