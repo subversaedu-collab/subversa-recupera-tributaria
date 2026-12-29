@@ -1,0 +1,11 @@
+import assert from "node:assert/strict";
+process.env.APP_PASSWORD = "senha-de-teste-local";
+const { handler } = await import("../netlify/functions/login.js");
+const { handler: modulo } = await import("../netlify/functions/modulo.js");
+let r = await modulo({ httpMethod: "GET", headers: {}, queryStringParameters: { nome: "conf5011" } });
+assert.equal(r.statusCode, 401);
+r = await handler({ httpMethod: "POST", headers: { "x-forwarded-proto": "https" }, body: JSON.stringify({ senha: "senha-de-teste-local" }) });
+assert.equal(r.statusCode, 200);
+assert.match(r.headers["Set-Cookie"], /HttpOnly/);
+assert.match(r.headers["Set-Cookie"], /Secure/);
+console.log("netlify functions: login e API fechada sem sessão OK");

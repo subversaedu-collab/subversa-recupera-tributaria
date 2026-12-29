@@ -1,0 +1,8 @@
+{
+  "name": "subversa-recupera-tributaria",
+  "private": true,
+  "scripts": {
+    "test": "node tests/aceite.mjs && node tests/auth.mjs && node tests/netlify.mjs"
+  },
+  "type": "module"
+}
