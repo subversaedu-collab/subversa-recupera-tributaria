@@ -1,7 +1,10 @@
 -- Etapa 1, fatia Importar XML: completa o fechamento S-5011 (14 colunas do
 -- Excel), guarda a rubrica resolvida no item (vigente/sem-data/só-código/
 -- férias-F) e ajusta as views. Rodar uma vez no SQL Editor depois da 001.
--- Idempotente: pode rodar de novo sem quebrar.
+-- Idempotente: pode rodar de novo sem quebrar, inclusive depois de uma
+-- tentativa parcial. As views são derrubadas e recriadas (CREATE OR REPLACE
+-- não aceita renomear/reordenar colunas: erro 42P16); dados das tabelas
+-- não são tocados.
 
 alter table fechamentos_s5011 add column if not exists vr_sal_fam numeric(14,2);
 alter table fechamentos_s5011 add column if not exists segurados_1082_1099 numeric(14,2);
@@ -12,9 +15,15 @@ alter table itens_movimento add column if not exists rubrica_ide_tab text;
 alter table itens_movimento add column if not exists rubrica_cod text;
 alter table itens_movimento add column if not exists rubrica_ini_valid text;
 
+-- Derruba as views alteradas antes de recriar, sem CASCADE e sem tocar
+-- nas tabelas. vw_cpfs_match e vw_conferencia_s5011 não dependem uma da
+-- outra; a ordem abaixo é segura e repetível.
+drop view if exists vw_cpfs_match;
+drop view if exists vw_conferencia_s5011;
+
 -- Conferência S-5011 nas 14 colunas do Excel, mesma sequência:
 -- uma linha por competência com fechamento, último vigente vence.
-create or replace view vw_conferencia_s5011 as
+create view vw_conferencia_s5011 as
 with analitica as (
   select i.competencia, sum(i.valor_verba) as soma_base_analitica
   from itens_movimento i
@@ -55,7 +64,7 @@ where f.vigente;
 -- CPFs_Match: candidata casa pela rubrica resolvida (inclusive férias-F),
 -- triagem PRIORITARIA/CONDICIONAL + codIncCP 11-14, maternidade fora,
 -- match de 1% entre analítica e S-5001, crédito = candidata x 21%.
-create or replace view vw_cpfs_match as
+create view vw_cpfs_match as
 with analitica as (
   select i.competencia, i.cpf_hash, max(i.cpf_mascarado) as cpf_mascarado,
          sum(i.valor_verba) as valor_verba,
