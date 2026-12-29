@@ -1,6 +1,6 @@
 // Front etapa 1: dashboard limpo, módulos lazy (só busca ao clicar),
 // como abrir as abas do Excel. Nenhuma chave do Supabase no navegador.
-// Entrada provisória por senha (APP_PASSWORD na Vercel): o front só mostra
+// Entrada provisória por senha (APP_PASSWORD no painel de deploy (Netlify)): o front só mostra
 // o dashboard com sessão válida; quem guarda a porta é a API (cookie
 // HttpOnly assinado), não esta tela.
 const MODULOS = [
@@ -40,7 +40,7 @@ async function conferirSessao() {
     const r = await fetch("/api/login");
     const dados = await r.json();
     if (dados.autenticado) return mostrarDashboard();
-    mostrarLogin(dados.configurado ? "" : "APP_PASSWORD ainda não configurada na Vercel.");
+    mostrarLogin(dados.configurado ? "" : "APP_PASSWORD ainda não configurada no painel de deploy (Netlify).");
   } catch {
     mostrarLogin("Não consegui falar com a API de login.");
   }
@@ -106,7 +106,7 @@ async function abrir(m) {
     if (!r.ok) throw new Error(dados.erro || r.status);
     corpo.replaceChildren(tabela(dados.linhas || []));
   } catch (e) {
-    corpo.innerHTML = `<p class="erro">Não populou: ${e.message}. Confira as variáveis do Supabase na Vercel.</p>`;
+    corpo.innerHTML = `<p class="erro">Não populou: ${e.message}. Confira as variáveis do Supabase no painel de deploy (Netlify).</p>`;
   }
 }
 
