@@ -1,0 +1,6 @@
+# Cloudflare Pages: front estático em public/ + Pages Functions em functions/.
+# nodejs_compat porque lib/auth.js usa node:crypto/Buffer (HMAC do cookie).
+name = "subversa-recupera-tributaria"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat"]
+pages_build_output_dir = "public"

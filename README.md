@@ -1,6 +1,6 @@
 # Subverta Recupera Prev — Apurador de Verbas Indenizatórias
 
-Etapa 1: front JS responsivo por módulos/cards lazy (GitHub + Netlify) conversando
+Etapa 1: front JS responsivo por módulos/cards lazy (GitHub + Cloudflare Pages/Netlify) conversando
 com Supabase/PostgreSQL. XML bruto **não** vai para o Supabase: o parser roda no
 navegador e envia só agregados processados. CPF só como hash + máscara.
 A entrada é por **Supabase Auth email/senha** (a senha provisória única foi
@@ -10,9 +10,9 @@ assinado; nenhuma chave do Supabase vai para o navegador.
 ## Estrutura
 
 - `public/` — front estático (dashboard limpo, módulos que só populam ao clicar)
-- `api/` — lógica serverless compartilhada; `netlify/functions/` expõe as rotas
-  `/api/*` no Netlify e a Vercel usa `api/` direto. A chave do Supabase fica no servidor,
-  nunca no navegador
+- `lib/` — lógica serverless compartilhada; `functions/api/` expõe as rotas
+  `/api/*` no Cloudflare Pages, `netlify/functions/` no Netlify e a Vercel usa
+  `api/` direto. A chave do Supabase fica no servidor, nunca no navegador
 - `supabase/migrations/` — schema mínimo da etapa 1 com views
   `vw_conferencia_s5001`, `vw_conferencia_s5011` e `vw_cpfs_match`
 - `tests/` — teste de aceite contra os valores conferidos no Excel/DCTFWeb
@@ -37,6 +37,30 @@ assinado; nenhuma chave do Supabase vai para o navegador.
    este repositório. O `netlify.toml` já define publish `public` e as funções.
 2. Em Site configuration → Environment variables, configure as variáveis abaixo.
 3. Deploy. O front chama `/api/*`; as Netlify Functions falam com o Supabase.
+
+## Setup Cloudflare Pages (alternativa ao Netlify, sem créditos de deploy)
+
+O repositório já traz `wrangler.toml` (output `public`, flag `nodejs_compat`
+para o HMAC do cookie) e as Pages Functions em `functions/api/`
+(login/logout/modulo/importar), reaproveitando `lib/`. As variáveis chegam
+às funções como bindings (`context.env`), nunca ao navegador.
+
+1. Em dash.cloudflare.com, **Workers & Pages → Create → Pages → Connect to Git**
+   e autorize o GitHub.
+2. Selecione o repositório `subversaedu-collab/subversa-recupera-tributaria`,
+   branch de produção `main`.
+3. Build settings: framework preset **None**, build command **vazio** (sem
+   build), build output directory **`public`**, root directory `/`.
+4. Em **Settings → Environment variables** do projeto Pages, crie para
+   **Production** (e Preview, se quiser testar): `SUPABASE_URL`,
+   `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` e `SESSION_SECRET`
+   (os mesmos valores do Netlify; marque como secret/encrypt onde houver a
+   opção). Nunca cole esses valores no chat nem no código.
+5. **Save and Deploy**. Ao terminar, abra `https://<projeto>.pages.dev/api/login`
+   e confira `configurado: true` com os três booleanos `true` (só presença,
+   nenhum valor). Depois entre na raiz com email/senha do Supabase Auth.
+6. Push na `main` redeploya automático, igual ao Netlify. Se trocar variável,
+   faça um novo deploy (Retry deployment) para as funções enxergarem.
 
 ## Setup Vercel (alternativa)
 
