@@ -2,6 +2,7 @@
 // como abrir as abas do Excel. Nenhuma chave do Supabase no navegador.
 // Login Supabase Auth email/senha: o front só mostra o dashboard com sessão
 // válida; quem guarda a porta é a API (cookie HttpOnly assinado), não esta tela.
+import { eventosDoEstado, montarCarga, parseCsvCadastro, parseXml, rubricasDoCadastro } from "./parser.js";
 const MODULOS = [
   { id: "importar", titulo: "Importar XML", desc: "Parser no navegador; só agregados vão ao banco", rota: null },
   { id: "rubricas", titulo: "Cadastro S-1010", desc: "Rubricas e triagem", rota: "/api/modulo?nome=rubricas" },
@@ -95,15 +96,13 @@ async function abrir(m) {
   secao.hidden = false;
   titulo.textContent = m.titulo;
   corpo.textContent = "Carregando…";
-  if (!m.rota) {
-    corpo.textContent = "Importação entra na próxima fatia da etapa 1: parser local enviando agregados para /api/importar.";
-    return;
-  }
+  if (m.id === "importar") return telaImportar();
   try {
     const r = await fetch(m.rota);
     const dados = await r.json();
     if (r.status === 401) return mostrarLogin("Sessão expirada. Entre de novo.");
     if (!r.ok) throw new Error(dados.erro || r.status);
+    if (m.id === "rubricas") return telaRubricas(dados.linhas || []);
     corpo.replaceChildren(tabela(dados.linhas || []));
   } catch (e) {
     corpo.innerHTML = `<p class="erro">Não populou: ${e.message}. Confira as variáveis do Supabase no painel de deploy (Netlify).</p>`;
@@ -134,4 +133,143 @@ function tabela(linhas) {
   t.append(tb);
   wrap.append(t);
   return wrap;
+}
+
+// ---- Importar XML: parser no navegador, só agregados vão ao banco ----
+// Aceita pasta/arquivos XML misturados, Cadastro_S1010 do Excel (JSON/CSV,
+// massa padrão de 470 rubricas) e o estado processado do exercício local
+// (estado-apurador-*.json). XML bruto e CPF completo nunca saem daqui.
+function telaImportar() {
+  corpo.innerHTML = `
+    <p>Selecione a pasta ou os arquivos XML do eSocial. Pode misturar o
+    <b>Cadastro_S1010 do Excel</b> (JSON/CSV, massa padrão das 470 rubricas)
+    e/ou o <b>estado processado</b> do exercício local (JSON).
+    Movimento só S-1200/S-2299/S-2399; S-1010, S-5001, S-5011 e S-3000
+    aproveitados; o resto é ignorado com alerta, como no Excel.
+    Reimportar não duplica: protocolo é o índice único.</p>
+    <p><label>Pasta de XMLs <input id="imp-pasta" type="file" webkitdirectory multiple></label></p>
+    <p><label>Arquivos soltos <input id="imp-arquivos" type="file" multiple accept=".xml,.json,.csv"></label></p>
+    <p><button id="imp-enviar" type="button">Processar e carregar no Supabase</button></p>
+    <progress id="imp-progresso" value="0" max="100" hidden></progress>
+    <p id="imp-status" role="status"></p>
+    <div id="imp-resumo"></div>`;
+  const status = corpo.querySelector("#imp-status");
+  const progresso = corpo.querySelector("#imp-progresso");
+  corpo.querySelector("#imp-enviar").addEventListener("click", async () => {
+    const arquivos = [
+      ...corpo.querySelector("#imp-pasta").files,
+      ...corpo.querySelector("#imp-arquivos").files,
+    ];
+    if (!arquivos.length) { status.textContent = "Selecione a pasta ou os arquivos primeiro."; return; }
+    try {
+      const carga = await processarArquivos(arquivos, (feito, total) => {
+        progresso.hidden = false;
+        progresso.value = total ? Math.round((feito / total) * 100) : 0;
+        status.textContent = `Processando no navegador… ${feito}/${total} arquivo(s)`;
+      });
+      status.textContent = `Enviando agregados: ${carga.rubricas.length} rubrica(s), ${carga.eventos.length} evento(s)…`;
+      const resultado = await enviarCarga(carga, (feito, total) => {
+        progresso.value = total ? Math.round((feito / total) * 100) : 100;
+        status.textContent = `Carregando no Supabase… ${feito}/${total} evento(s)`;
+      });
+      progresso.value = 100;
+      status.textContent = "Carga concluída. Abra Conferência S-5001/S-5011 e CPFs_Match para conferir.";
+      corpo.querySelector("#imp-resumo").replaceChildren(tabela([{
+        lote: resultado.lote_id, rubricas: resultado.rubricas,
+        eventos_gravados: resultado.gravados, ignorados: carga.resumo.ignorados,
+        alertas: resultado.alertas,
+      }]));
+    } catch (e) {
+      status.innerHTML = `<span class="erro">Não carregou: ${e.message}</span>`;
+    }
+  });
+}
+
+async function processarArquivos(arquivos, aoProgresso) {
+  const eventos = [], rubricasCadastro = [];
+  let ignorados = {};
+  let feito = 0;
+  for (const arquivo of arquivos) {
+    const nome = arquivo.name.toLowerCase();
+    const texto = await arquivo.text();
+    if (nome.endsWith(".json")) {
+      const dados = JSON.parse(texto);
+      if (Array.isArray(dados)) rubricasCadastro.push(...rubricasDoCadastro(dados));
+      else if (dados && dados.eventos && dados.rubricas) {
+        const doEstado = eventosDoEstado(dados);
+        eventos.push(...doEstado.eventos);
+        rubricasCadastro.push(...doEstado.rubricas);
+        ignorados = { ...ignorados, ...doEstado.ignorados };
+      }
+    } else if (nome.endsWith(".csv")) {
+      rubricasCadastro.push(...rubricasDoCadastro(parseCsvCadastro(texto)));
+    } else if (nome.endsWith(".xml") || texto.trimStart().startsWith("<")) {
+      const ev = parseXml(texto);
+      if (ev) eventos.push(ev);
+    }
+    feito++;
+    if (feito % 200 === 0) { aoProgresso(feito, arquivos.length); await new Promise((r) => setTimeout(r)); }
+  }
+  aoProgresso(arquivos.length, arquivos.length);
+  return montarCarga({ eventos, rubricasCadastro, ignorados });
+}
+
+async function enviarCarga(carga, aoProgresso) {
+  const CHUNK = 200;
+  const post = async (corpoReq) => {
+    const r = await fetch("/api/importar", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(corpoReq),
+    });
+    const dados = await r.json().catch(() => ({}));
+    if (r.status === 401) { mostrarLogin("Sessão expirada. Entre de novo."); throw new Error("sessão expirada"); }
+    if (!r.ok) throw new Error(dados.erro || `HTTP ${r.status}`);
+    return dados;
+  };
+  let resposta = await post({ lote: { qtd_arquivos: carga.resumo.arquivos }, rubricas: carga.rubricas, eventos: [] });
+  const loteId = resposta.lote_id;
+  let gravados = 0;
+  for (let i = 0; i < carga.eventos.length; i += CHUNK) {
+    resposta = await post({ lote_id: loteId, eventos: carga.eventos.slice(i, i + CHUNK) });
+    gravados += resposta.gravados || 0;
+    aoProgresso(Math.min(i + CHUNK, carga.eventos.length), carga.eventos.length);
+  }
+  resposta = await post({
+    lote_id: loteId, eventos: [], finalizar: true,
+    alertas: carga.alertas, resumo: carga.resumo,
+  });
+  return { ...resposta, lote_id: loteId, rubricas: carga.rubricas.length, gravados };
+}
+
+// ---- Cadastro S-1010: tabela + CRUD manual de triagem ----
+function telaRubricas(linhas) {
+  const form = document.createElement("form");
+  form.innerHTML = `
+    <p>Triagem manual prevalece sobre importação e seed. Para corrigir uma
+    rubrica, preencha a chave e salve; para nova, idem.</p>
+    <label>ideTabRubr <input name="ide_tab_rubr" required size="4"></label>
+    <label>codRubr <input name="cod_rubr" required size="12"></label>
+    <label>iniValid <input name="ini_valid" required placeholder="AAAA-MM" size="8"></label>
+    <label>Descrição <input name="descricao" size="28"></label>
+    <label>codIncCP <input name="cod_inc_cp" size="4"></label>
+    <label>Triagem <select name="triagem">
+      <option value="">—</option><option>PRIORITARIA</option><option>CONDICIONAL</option>
+      <option>EXCLUIR</option><option>REVISAR</option></select></label>
+    <button type="submit">Salvar rubrica</button>
+    <span class="erro" role="alert"></span>`;
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const dados = Object.fromEntries(new FormData(form));
+    try {
+      const r = await fetch("/api/modulo?nome=rubricas", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rubrica: dados }),
+      });
+      const resp = await r.json().catch(() => ({}));
+      if (r.status === 401) return mostrarLogin("Sessão expirada. Entre de novo.");
+      if (!r.ok) throw new Error(resp.erro || r.status);
+      abrir(MODULOS.find((m) => m.id === "rubricas"));
+    } catch (e) { form.querySelector(".erro").textContent = `Não salvou: ${e.message}`; }
+  });
+  corpo.replaceChildren(form, tabela(linhas));
 }

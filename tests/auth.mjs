@@ -1,6 +1,6 @@
 // Fluxo Supabase Auth email/senha com fetch stub, sem rede nem segredo real.
 // Cobre login errado/certo, cookie HttpOnly com id/email, API fechada sem
-// sessão, importar exigindo sessão + IMPORT_TOKEN, logout e 503 sem config.
+// sessão, importar exigindo sessão (sem token no navegador), logout e 503 sem config.
 import assert from "node:assert/strict";
 
 process.env.SUPABASE_URL = "https://exemplo.supabase.co";
@@ -78,7 +78,7 @@ assert.equal(res.statusCode, 401, "cookie adulterado = 401");
 
 res = mockRes();
 await importar(req({ method: "POST", headers: { cookie } }), res);
-assert.equal(res.statusCode, 401, "importar com sessão e sem token = 401");
+assert.notEqual(res.statusCode, 401, "importar com sessão e sem token passa da autenticação");
 
 res = mockRes();
 await logout(req({ method: "POST", headers: { cookie } }), res);
