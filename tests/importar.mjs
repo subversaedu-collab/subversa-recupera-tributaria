@@ -14,7 +14,7 @@ const env = (evt) => `<?xml version="1.0"?><eSocial xmlns="http://www.esocial.go
 const xmls = [
   env(`<evtTabRubrica Id="ID1"><ideRubrica><codRubr>9002</codRubr><ideTabRubr>1</ideTabRubr><iniValid>2024-01</iniValid></ideRubrica><dadosRubrica><dscRubr>Verba</dscRubr><natRubr>1000</natRubr><tpRubr>1</tpRubr><codIncCP>11</codIncCP></dadosRubrica></evtTabRubrica>`),
   env(`<evtRemun Id="ID2"><ideEvento><indRetif>1</indRetif><perApur>2026-06</perApur></ideEvento><ideTrabalhador><cpfTrab>12345678901</cpfTrab></ideTrabalhador><dmDev><infoPerApur><ideEstabLot><remunPerApur><itensRemun><codRubr>9002</codRubr><ideTabRubr>1</ideTabRubr><vrRubr>3500.00</vrRubr></itensRemun></remunPerApur></ideEstabLot></infoPerApur></dmDev></evtRemun>`),
-  env(`<evtBasesTrab Id="ID3"><ideEvento><perApur>2026-06</perApur></ideEvento><ideTrabalhador><cpfTrab>12345678901</cpfTrab></ideTrabalhador><infoTrabalhador><infoPerApur><infoBaseCS><tpValor>11</tpValor><valor>3500.00</valor></infoBaseCS><infoBaseCS><tpValor>33</tpValor><valor>100.00</valor></infoBaseCS><detInfoPerRef><infoBaseCS><tpValor>11</tpValor><valor>9999.00</valor></infoBaseCS></detInfoPerRef></infoPerApur></infoTrabalhador></evtBasesTrab>`),
+  env(`<evtBasesTrab Id="ID3"><ideEvento><perApur>2026-06</perApur></ideEvento><ideTrabalhador><cpfTrab>12345678901</cpfTrab></ideTrabalhador><infoTrabalhador><infoPerApur><infoBaseCS><tpValor>11</tpValor><valor>3000.00</valor></infoBaseCS><infoBaseCS><tpValor>11</tpValor><valor>500.00</valor></infoBaseCS><infoBaseCS><tpValor>33</tpValor><valor>40.00</valor></infoBaseCS><infoBaseCS><tpValor>33</tpValor><valor>100.00</valor></infoBaseCS><detInfoPerRef><infoBaseCS><tpValor>11</tpValor><valor>9999.00</valor></infoBaseCS></detInfoPerRef></infoPerApur></infoTrabalhador></evtBasesTrab>`),
   env(`<evtCS Id="ID4"><ideEvento><perApur>2026-06</perApur></ideEvento><infoCS><infoContrib><infoCRContrib><tpCR>1138-01</tpCR><vrCR>720.00</vrCR></infoCRContrib><infoCRContrib><tpCR>1646-01</tpCR><vrCR>35.00</vrCR></infoCRContrib><infoCRContrib><tpCR>1082-01</tpCR><vrCR>385.00</vrCR></infoCRContrib></infoContrib><ideEstab><infoEstab><aliqRat>2.00</aliqRat><fap>0.5000</fap></infoEstab><ideLotacao><basesRemun><basesCp><vrSalFam>20.00</vrSalFam><vrSalMat>0.00</vrSalMat></basesCp></basesRemun></ideLotacao></ideEstab></infoCS></evtCS>`),
   env(`<evtRmnRPPS Id="ID5"><ideEvento><perApur>2026-06</perApur></ideEvento></evtRmnRPPS>`),
 ];
@@ -30,7 +30,7 @@ assert.ok(!JSON.stringify(carga).includes("12345678901"), "CPF completo não sai
 assert.equal(mov.itens[0].cod_inc_cp, "11");
 assert.equal(mov.itens[0].rubrica_cod, "9002");
 const s5001 = carga.eventos.find((e) => e.tipo_evento === "S-5001");
-assert.deepEqual(s5001.bases.map((b) => [b.tp_valor, b.valor, b.conhecido]), [[11, 3500, true], [33, 100, false]]);
+assert.deepEqual(s5001.bases.map((b) => [b.tp_valor, b.valor, b.conhecido]), [[11, 3500, true], [33, 140, false]]);
 assert.ok(carga.alertas.some((a) => a.tipo === "tpvalor_desconhecido" && a.detalhe.includes("33")));
 const s5011 = carga.eventos.find((e) => e.tipo_evento === "S-5011");
 assert.equal(s5011.fechamento.patronal_total, 700);
@@ -89,5 +89,19 @@ assert.equal(res.corpo.concluido, true);
 assert.ok(chamadas.some((c) => c.url.includes("itens_movimento") && c.opcoes.method === "POST"));
 assert.ok(chamadas.some((c) => c.url.includes("fechamentos_s5011") && c.opcoes.method === "POST"));
 assert.ok(!JSON.stringify(chamadas).includes("12345678901"), "CPF completo não vai ao Supabase");
+const postBases = chamadas.filter((c) => c.url.includes("bases_s5001_tpvalor?on_conflict=evento_id,tp_valor") && c.opcoes.method === "POST");
+assert.equal(postBases.length, 1, "bases gravadas com upsert por evento+tpValor");
+assert.deepEqual(JSON.parse(postBases[0].opcoes.body).map((b) => [b.tp_valor, b.valor]), [[11, 3500], [33, 140]], "tpValor repetido somado numa linha só");
 
-console.log("importar: parser, sessão sem token, bulk upsert e triagem manual OK");
+// Reimportação/lote parcial: mesmo evento repetido no chunk e bases
+// duplicadas vindas de cliente antigo não duplicam nem quebram unique.
+chamadas.length = 0;
+const s5001Dup = { ...s5001, bases: [...s5001.bases, { ...s5001.bases[0], valor: 500 }, { ...s5001.bases[1], valor: 25 }] };
+res = mockRes();
+await importar(req({ headers: { cookie }, body: { lote_id: "lote-1", eventos: [s5001Dup, s5001Dup] } }), res);
+assert.equal(res.statusCode, 200, "reimportar evento repetido não quebra");
+assert.equal(res.corpo.gravados, 1, "protocolo repetido no chunk grava uma vez");
+const postBasesDup = chamadas.filter((c) => c.url.includes("bases_s5001_tpvalor?on_conflict") && c.opcoes.method === "POST");
+assert.deepEqual(JSON.parse(postBasesDup[0].opcoes.body).map((b) => [b.tp_valor, b.valor]), [[11, 4000], [33, 165]], "servidor soma tpValor repetido");
+
+console.log("importar: parser, tpValor repetido somado, reimportação segura, sessão sem token, bulk upsert e triagem manual OK");

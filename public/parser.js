@@ -77,6 +77,21 @@ function blocos(xml, tag) {
   return [...xml.matchAll(re)].map((m) => m[1]);
 }
 function somaTag(xml, tag) { return r2(textos(xml, tag).reduce((a, v) => a + num(v), 0)); }
+// Um S-5001 pode repetir o mesmo tpValor (ex.: vários infoBaseCS do mesmo
+// período). A tabela é única por evento+tpValor: soma antes de enviar.
+export function agregarBases(bases) {
+  const mapa = new Map();
+  for (const b of bases || []) {
+    const tp = parseInt(b?.tp_valor, 10);
+    if (!Number.isInteger(tp)) continue;
+    const antiga = mapa.get(tp);
+    if (antiga) {
+      antiga.valor = r2(antiga.valor + num(b.valor));
+      antiga.conhecido = antiga.conhecido && b.conhecido !== false;
+    } else mapa.set(tp, { ...b, tp_valor: tp, valor: r2(num(b.valor)), conhecido: b.conhecido !== false });
+  }
+  return [...mapa.values()].sort((a, b) => a.tp_valor - b.tp_valor);
+}
 
 export function calcular5011(cr, deducoes) {
   if (!cr || !Object.keys(cr).length) return null;
@@ -147,7 +162,7 @@ export function parseXml(texto) {
       const tp = primeiro(el, "tpValor");
       if (tp) bases.push({ tp_valor: parseInt(tp, 10), valor: r2(num(primeiro(el, "valor"))), conhecido: TP_CONHECIDO.has(tp.padStart(2, "0")) });
     }
-    out.payload = bases;
+    out.payload = agregarBases(bases);
     out.protocoloBase = primeiro(xml, "nrRecArqBase");
   } else if (tipo === "S-5011") {
     const cr = {};
@@ -284,6 +299,7 @@ export function eventosDoEstado(estado) {
       if (payload[1]) ev.payload.push({ tp_valor: 21, valor: r2(payload[1]), conhecido: true });
       for (const [tp, valor] of Object.entries(payload[2] || {}))
         ev.payload.push({ tp_valor: parseInt(tp, 10), valor: r2(valor), conhecido: false });
+      ev.payload = agregarBases(ev.payload);
     } else if (tipo === "S-5011" && Array.isArray(payload)) {
       const aliqRat = payload[9] ?? null, fap = payload[10] ?? 0.5;
       ev.dh = payload[3] || "";
@@ -379,7 +395,7 @@ export async function montarCarga({ eventos, rubricasCadastro = [], ignorados = 
         });
       }
     } else if (p.tipo === "S-5001" && Array.isArray(p.payload)) {
-      ev.bases = p.payload.map((b) => ({ competencia: p.comp, cpf_hash: cpfHash, tp_valor: b.tp_valor, valor: r2(b.valor), conhecido: b.conhecido !== false }));
+      ev.bases = agregarBases(p.payload).map((b) => ({ competencia: p.comp, cpf_hash: cpfHash, tp_valor: b.tp_valor, valor: r2(b.valor), conhecido: b.conhecido !== false }));
       for (const b of ev.bases) if (!b.conhecido) alertasTp[b.tp_valor] = (alertasTp[b.tp_valor] || 0) + 1;
     } else if (p.tipo === "S-5011" && p.payload) {
       ev.fechamento = { ...p.payload, vigente: vigente && fechVigente.has(p) };
