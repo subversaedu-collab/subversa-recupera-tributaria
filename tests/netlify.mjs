@@ -16,6 +16,11 @@ globalThis.fetch = async (url, opcoes) => {
 };
 const { handler } = await import("../netlify/functions/login.js");
 const { handler: modulo } = await import("../netlify/functions/modulo.js");
+const { handler: logout } = await import("../netlify/functions/logout.js");
+const { handler: importar } = await import("../netlify/functions/importar.js");
+for (const [nome, fn] of Object.entries({ login: handler, modulo, logout, importar })) {
+  assert.equal(typeof fn, "function", `netlify/functions/${nome}.js exporta handler função`);
+}
 let r = await handler({ httpMethod: "GET", headers: {} });
 assert.equal(r.statusCode, 200);
 assert.deepEqual(JSON.parse(r.body).configuracao, { SUPABASE_URL: true, SUPABASE_ANON_KEY: true, SESSION_SECRET: true });

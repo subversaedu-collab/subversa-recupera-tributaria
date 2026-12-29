@@ -1,4 +1,4 @@
-import handler from "../../api/login.js";
-import { adaptar } from "../../api/_netlify.js";
-export const handlerNetlify = adaptar(handler);
-export { handlerNetlify as handler };
+import { loginHandler } from "../../lib/login.js";
+import { adaptar } from "../../lib/netlify-adapter.js";
+
+export const handler = adaptar(loginHandler);
