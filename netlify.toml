@@ -24,3 +24,8 @@
   from = "/api/importar"
   to = "/.netlify/functions/importar"
   status = 200
+
+[[redirects]]
+  from = "/api/usuarios"
+  to = "/.netlify/functions/usuarios"
+  status = 200

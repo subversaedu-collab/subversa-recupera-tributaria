@@ -17,7 +17,8 @@ const login = await import("../functions/api/login.js");
 const logout = await import("../functions/api/logout.js");
 const modulo = await import("../functions/api/modulo.js");
 const importar = await import("../functions/api/importar.js");
-for (const m of [login, logout, modulo, importar])
+const usuarios = await import("../functions/api/usuarios.js");
+for (const m of [login, logout, modulo, importar, usuarios])
   assert.equal(typeof m.onRequest, "function");
 
 // GET /api/login enxerga as variáveis do binding, sem vazar valores.
@@ -34,6 +35,8 @@ r = await modulo.onRequest(ctx("https://apurador.pages.dev/api/modulo?nome=conf5
 assert.equal(r.status, 401);
 r = await importar.onRequest(ctx("https://apurador.pages.dev/api/importar",
   { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }));
+assert.equal(r.status, 401);
+r = await usuarios.onRequest(ctx("https://apurador.pages.dev/api/usuarios"));
 assert.equal(r.status, 401);
 
 // Logout limpa cookie com Secure (URL https) e HttpOnly.

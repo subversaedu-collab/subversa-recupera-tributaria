@@ -129,3 +129,25 @@ DARF 345,467.24.
    e seed. Alternativa ao cadastro pelo site: rodar
    `supabase/seed_cadastro_s1010_v111.sql` no SQL Editor (470 rubricas,
    upsert sem apagar marcação manual).
+
+## Layout, dark mode e usuários de login
+
+- Layout responsivo (mobile/desktop), dashboard limpo de módulos/cards, uma
+  tela por cenário e registros só populam ao clicar para ver. Tabelas com
+  busca, cabeçalho fixo e rolagem horizontal no celular.
+- **Dark mode** com toggle no topo, persistente no navegador
+  (`localStorage`); sem escolha salva, vale a preferência do sistema.
+- Cadastro S-1010 com busca, edição pela linha e CRUD/triagem manual
+  (mesmos campos da aba do Excel; marcação manual prevalece).
+- **Usuários de login** (`/api/usuarios`): listar, criar (senha inicial
+  definida pelo admin, mínimo 8 caracteres, usuário já confirmado),
+  desativar/reativar e papel admin/operador, via Supabase Auth Admin
+  **só no servidor** com `SUPABASE_SERVICE_ROLE_KEY`. Nenhuma chave vai ao
+  navegador e a senha não é logada nem devolvida. Sessão obrigatória e
+  checagem de Origin nas mutações; ninguém desativa a si mesmo.
+- Papel fica em `app_metadata.apurador_papel`. **Bootstrap:** enquanto
+  nenhum usuário estiver marcado como admin (e `ADMIN_EMAILS` não estiver
+  configurada no painel de deploy), qualquer sessão válida gerencia — é o
+  estado inicial. Marque-se como admin na tela (ou defina `ADMIN_EMAILS`)
+  para travar o gerenciamento só para administradores; operador continua
+  usando os demais módulos.

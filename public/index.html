@@ -3,35 +3,80 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>Apurador — Recupera Prev</title>
+<script>
+// Tema antes da pintura (sem piscar): escolha salva > preferência do sistema.
+(function () {
+  try {
+    var salvo = localStorage.getItem("apurador-tema");
+    var escuro = salvo ? salvo === "dark"
+      : window.matchMedia("(prefers-color-scheme: dark)").matches;
+    document.documentElement.dataset.theme = escuro ? "dark" : "light";
+  } catch (e) { document.documentElement.dataset.theme = "light"; }
+})();
+</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <h1>Apurador de Verbas Indenizatórias</h1>
-  <p>Etapa 1 · front e back-end conversando · registros só ao clicar no módulo</p>
-  <button id="sair" type="button" hidden>Sair</button>
+<header class="topo">
+  <div class="topo-inner">
+    <div class="marca">
+      <span class="marca-icone" aria-hidden="true">§</span>
+      <div>
+        <h1>Apurador de Verbas Indenizatórias</h1>
+        <p>Recuperação previdenciária · eSocial × DCTFWeb</p>
+      </div>
+    </div>
+    <div class="topo-acoes">
+      <span id="usuario-email" class="usuario-email" hidden></span>
+      <button id="tema" type="button" class="btn btn-fantasma" aria-label="Alternar modo escuro" title="Modo claro/escuro">
+        <span id="tema-icone" aria-hidden="true">☾</span>
+        <span id="tema-texto">Escuro</span>
+      </button>
+      <button id="sair" type="button" class="btn btn-fantasma" hidden>Sair</button>
+    </div>
+  </div>
 </header>
-<section id="login" hidden>
-  <form id="login-form">
+
+<section id="login" class="login-wrap" hidden>
+  <form id="login-form" class="login-card">
+    <span class="marca-icone grande" aria-hidden="true">§</span>
     <h2>Entrar</h2>
-    <p>Use o email e a senha cadastrados no Supabase.</p>
+    <p class="mut">Use o email e a senha cadastrados no Supabase.</p>
     <label>Email
-      <input id="login-email" type="email" autocomplete="username" required>
+      <input id="login-email" type="email" autocomplete="username" required placeholder="voce@empresa.com.br">
     </label>
     <label>Senha
-      <input id="login-senha" type="password" autocomplete="current-password" required>
+      <input id="login-senha" type="password" autocomplete="current-password" required placeholder="••••••••">
     </label>
-    <button type="submit">Entrar</button>
+    <button type="submit" class="btn btn-primario btn-bloco">Entrar</button>
     <p id="login-erro" class="erro" role="alert"></p>
   </form>
 </section>
-<main id="dashboard" class="cards" hidden></main>
+
+<main id="dashboard" hidden>
+  <div class="dash-cabeca">
+    <h2>Módulos</h2>
+    <p>Uma tela para cada cenário — os registros só populam quando você clica para ver.</p>
+  </div>
+  <div id="cards" class="cards"></div>
+</main>
+
 <section id="modulo" hidden>
-  <button id="voltar" type="button">← Módulos</button>
-  <h2 id="modulo-titulo"></h2>
+  <div class="modulo-cabeca">
+    <button id="voltar" type="button" class="btn btn-fantasma">← Módulos</button>
+    <div>
+      <h2 id="modulo-titulo"></h2>
+      <p id="modulo-desc" class="mut"></p>
+    </div>
+  </div>
   <div id="modulo-corpo"></div>
 </section>
+
+<footer class="rodape">
+  <p>Apurador · registros sob demanda · CPF só hash + máscara · XML bruto nunca sai do navegador</p>
+</footer>
 <script type="module" src="app.js"></script>
 </body>
 </html>

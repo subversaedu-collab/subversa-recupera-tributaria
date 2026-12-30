@@ -18,7 +18,8 @@ const { handler } = await import("../netlify/functions/login.js");
 const { handler: modulo } = await import("../netlify/functions/modulo.js");
 const { handler: logout } = await import("../netlify/functions/logout.js");
 const { handler: importar } = await import("../netlify/functions/importar.js");
-for (const [nome, fn] of Object.entries({ login: handler, modulo, logout, importar })) {
+const { handler: usuarios } = await import("../netlify/functions/usuarios.js");
+for (const [nome, fn] of Object.entries({ login: handler, modulo, logout, importar, usuarios })) {
   assert.equal(typeof fn, "function", `netlify/functions/${nome}.js exporta handler função`);
 }
 let r = await handler({ httpMethod: "GET", headers: {} });
@@ -26,6 +27,8 @@ assert.equal(r.statusCode, 200);
 assert.deepEqual(JSON.parse(r.body).configuracao, { SUPABASE_URL: true, SUPABASE_ANON_KEY: true, SESSION_SECRET: true });
 assert.ok(!r.body.includes("anon-de-teste-local"), "diagnóstico Netlify não expõe valores");
 r = await modulo({ httpMethod: "GET", headers: {}, queryStringParameters: { nome: "conf5011" } });
+assert.equal(r.statusCode, 401);
+r = await usuarios({ httpMethod: "GET", headers: {} });
 assert.equal(r.statusCode, 401);
 r = await handler({ httpMethod: "POST", headers: { "x-forwarded-proto": "https" }, body: JSON.stringify({ email: "eduardo@exemplo.com", senha: "senha-de-teste-local" }) });
 assert.equal(r.statusCode, 200);

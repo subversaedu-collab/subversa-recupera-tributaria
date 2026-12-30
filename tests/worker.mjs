@@ -40,6 +40,8 @@ assert.equal(r.status, 401);
 r = await chamar("https://apurador.workers.dev/api/importar",
   { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
 assert.equal(r.status, 401);
+r = await chamar("https://apurador.workers.dev/api/usuarios");
+assert.equal(r.status, 401);
 
 // Logout limpa cookie com Secure (URL https) e HttpOnly.
 r = await chamar("https://apurador.workers.dev/api/logout", { method: "POST" });

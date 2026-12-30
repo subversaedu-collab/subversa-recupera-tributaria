@@ -1,45 +1,71 @@
-// Front etapa 1: dashboard limpo, módulos lazy (só busca ao clicar),
-// como abrir as abas do Excel. Nenhuma chave do Supabase no navegador.
-// Login Supabase Auth email/senha: o front só mostra o dashboard com sessão
-// válida; quem guarda a porta é a API (cookie HttpOnly assinado), não esta tela.
+// Front do apurador: dashboard limpo de módulos/cards, uma tela por cenário
+// e registros só populam ao clicar para ver (lazy, como abrir as abas do
+// Excel). Nenhuma chave do Supabase no navegador: login e dados passam pelas
+// rotas /api/* com cookie HttpOnly de sessão. Tema claro/escuro com toggle
+// persistente em localStorage (o <head> aplica antes da pintura).
 import { eventosDoEstado, montarCarga, parseCsvCadastro, parseXml, rubricasDoCadastro } from "./parser.js";
+
 const MODULOS = [
-  { id: "importar", titulo: "Importar XML", desc: "Parser no navegador; só agregados vão ao banco", rota: null },
-  { id: "rubricas", titulo: "Cadastro S-1010", desc: "Rubricas e triagem", rota: "/api/modulo?nome=rubricas" },
-  { id: "conf5001", titulo: "Conferência S-5001", desc: "Analítica × totalizador por CPF", rota: "/api/modulo?nome=conf5001" },
-  { id: "conf5011", titulo: "Conferência S-5011", desc: "Fechamento vigente e DARF", rota: "/api/modulo?nome=conf5011" },
-  { id: "match", titulo: "CPFs_Match", desc: "Crédito provado, tolerância de 1%", rota: "/api/modulo?nome=match" },
-  { id: "alertas", titulo: "Alertas", desc: "tpValor e rubricas desconhecidos", rota: "/api/modulo?nome=alertas" },
+  { id: "importar", icone: "⇪", titulo: "Importar XML", desc: "Parser no navegador; só agregados vão ao banco", rota: null },
+  { id: "rubricas", icone: "☰", titulo: "Cadastro S-1010", desc: "Rubricas, triagem e CRUD manual", rota: "/api/modulo?nome=rubricas" },
+  { id: "conf5001", icone: "≡", titulo: "Conferência S-5001", desc: "Analítica × totalizador por CPF", rota: "/api/modulo?nome=conf5001" },
+  { id: "conf5011", icone: "▦", titulo: "Conferência S-5011", desc: "Fechamento vigente, DARF e as 14 colunas do Excel", rota: "/api/modulo?nome=conf5011" },
+  { id: "match", icone: "✓", titulo: "CPFs_Match", desc: "Crédito provado, tolerância de 1%", rota: "/api/modulo?nome=match" },
+  { id: "alertas", icone: "!", titulo: "Alertas", desc: "tpValor e rubricas desconhecidos", rota: "/api/modulo?nome=alertas" },
+  { id: "usuarios", icone: "⚿", titulo: "Usuários de login", desc: "Criar, desativar e definir administradores", rota: "/api/usuarios" },
 ];
 
 const dashboard = document.querySelector("#dashboard");
+const cards = document.querySelector("#cards");
 const secao = document.querySelector("#modulo");
 const titulo = document.querySelector("#modulo-titulo");
+const descricao = document.querySelector("#modulo-desc");
 const corpo = document.querySelector("#modulo-corpo");
 const login = document.querySelector("#login");
 const sair = document.querySelector("#sair");
+const emailTopo = document.querySelector("#usuario-email");
 
+// ---- tema claro/escuro ----
+const btnTema = document.querySelector("#tema");
+function pintarTema() {
+  const escuro = document.documentElement.dataset.theme === "dark";
+  document.querySelector("#tema-icone").textContent = escuro ? "☀" : "☾";
+  document.querySelector("#tema-texto").textContent = escuro ? "Claro" : "Escuro";
+  btnTema.setAttribute("aria-pressed", String(escuro));
+}
+btnTema.addEventListener("click", () => {
+  const novo = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = novo;
+  try { localStorage.setItem("apurador-tema", novo); } catch { /* sem persistência */ }
+  pintarTema();
+});
+pintarTema();
+
+// ---- sessão / telas ----
 function mostrarLogin(mensagem = "") {
   login.hidden = false;
   dashboard.hidden = true;
   secao.hidden = true;
   sair.hidden = true;
+  emailTopo.hidden = true;
   document.querySelector("#login-erro").textContent = mensagem;
   document.querySelector("#login-email").focus();
 }
 
-function mostrarDashboard() {
+function mostrarDashboard(usuario) {
   login.hidden = true;
   dashboard.hidden = false;
   secao.hidden = true;
   sair.hidden = false;
+  if (usuario?.email) { emailTopo.textContent = usuario.email; emailTopo.hidden = false; }
+  window.scrollTo({ top: 0 });
 }
 
 async function conferirSessao() {
   try {
     const r = await fetch("/api/login");
     const dados = await r.json();
-    if (dados.autenticado) return mostrarDashboard();
+    if (dados.autenticado) return mostrarDashboard(dados.usuario);
     mostrarLogin(dados.configurado ? "" : "Autenticação ainda não configurada no painel de deploy (SUPABASE_URL, SUPABASE_ANON_KEY e SESSION_SECRET).");
   } catch {
     mostrarLogin("Não consegui falar com a API de login.");
@@ -50,6 +76,8 @@ document.querySelector("#login-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const email = document.querySelector("#login-email").value.trim();
   const senha = document.querySelector("#login-senha").value;
+  const botao = ev.target.querySelector("button[type=submit]");
+  botao.disabled = true;
   try {
     const r = await fetch("/api/login", {
       method: "POST",
@@ -59,10 +87,10 @@ document.querySelector("#login-form").addEventListener("submit", async (ev) => {
     const dados = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(dados.erro || r.status);
     document.querySelector("#login-senha").value = "";
-    mostrarDashboard();
+    mostrarDashboard(dados.usuario);
   } catch (e) {
     mostrarLogin(e.message === "email ou senha inválidos" ? "Email ou senha inválidos." : `Não entrou: ${e.message}`);
-  }
+  } finally { botao.disabled = false; }
 });
 
 sair.addEventListener("click", async () => {
@@ -72,67 +100,175 @@ sair.addEventListener("click", async () => {
 
 conferirSessao();
 
+// ---- formatação ----
 const fmt = (v) => typeof v === "number"
   ? v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   : (v ?? "");
+const fmtData = (v) => {
+  if (!v) return "—";
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? String(v)
+    : d.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+};
+const ROTULOS = {
+  competencia: "Competência", soma_base_analitica: "Soma base analítica",
+  soma_base_s5001: "Soma base S-5001", dif_analitica_x_s5001: "Dif. analítica × S-5001",
+  base_patronal_s5011: "Base patronal S-5011", dif_s5001_x_s5011: "Dif. S-5001 × S-5011",
+  aliq_rat: "Alíq. RAT", fap: "FAP", patronal_total_s5011: "Patronal total",
+  rat_ajustado_s5011: "RAT ajustado", terceiros_s5011: "Terceiros",
+  aliquota_efetiva_real: "Alíquota efetiva", segurados_1082_1099: "Segurados 1082/1099",
+  total_guia_darf: "Total guia DARF", cpf_mascarado: "CPF", valor_verba: "Valor verba",
+  base_inss_analitica: "Base INSS analítica", base_inss_s5001: "Base INSS S-5001",
+  diferenca: "Diferença", inss_segurado_s5001: "INSS segurado S-5001",
+  base_efetivamente_tributada: "Base efetivamente tributada",
+  base_candidata_credito: "Base candidata a crédito", credito_potencial_cpf: "Crédito potencial",
+  ide_tab_rubr: "ideTabRubr", cod_rubr: "codRubr", ini_valid: "iniValid",
+  fim_valid: "fimValid", descricao: "Descrição", nat_rubr: "natRubr",
+  tp_rubr: "tpRubr", cod_inc_cp: "codIncCP", triagem: "Triagem",
+  triagem_manual: "Manual", tipo: "Tipo", detalhe: "Detalhe",
+  resolvido: "Resolvido", criado_em: "Criado em",
+};
+const rotulo = (c) => ROTULOS[c] || c.replaceAll("_", " ");
+const COLUNAS_TEXTO = new Set(["competencia", "cpf_mascarado", "descricao", "detalhe", "tipo", "cod_rubr", "triagem"]);
 
+// ---- dashboard de módulos (não busca nada até clicar) ----
 for (const m of MODULOS) {
   const b = document.createElement("button");
   b.className = "card";
-  b.innerHTML = `<h3></h3><p></p>`;
+  b.type = "button";
+  b.innerHTML = `<span class="card-icone" aria-hidden="true"></span><h3></h3><p></p><span class="card-acao">Abrir →</span>`;
+  b.querySelector(".card-icone").textContent = m.icone;
   b.querySelector("h3").textContent = m.titulo;
   b.querySelector("p").textContent = m.desc;
   b.addEventListener("click", () => abrir(m));
-  dashboard.append(b);
+  cards.append(b);
 }
 
 document.querySelector("#voltar").addEventListener("click", () => {
   secao.hidden = true;
   dashboard.hidden = false;
+  corpo.replaceChildren(); // limpa a tela: próximo clique popula de novo
 });
 
 async function abrir(m) {
   dashboard.hidden = true;
   secao.hidden = false;
   titulo.textContent = m.titulo;
-  corpo.textContent = "Carregando…";
+  descricao.textContent = m.desc;
+  window.scrollTo({ top: 0 });
   if (m.id === "importar") return telaImportar();
+  corpo.innerHTML = `<div class="painel estado"><div class="girando"></div>Carregando ${m.titulo}…</div>`;
   try {
     const r = await fetch(m.rota);
-    const dados = await r.json();
+    const dados = await r.json().catch(() => ({}));
     if (r.status === 401) return mostrarLogin("Sessão expirada. Entre de novo.");
     if (!r.ok) throw new Error(dados.erro || r.status);
     if (m.id === "rubricas") return telaRubricas(dados.linhas || []);
-    corpo.replaceChildren(tabela(dados.linhas || []));
+    if (m.id === "usuarios") return telaUsuarios(dados);
+    corpo.replaceChildren(tabelaComBusca(dados.linhas || [], m.id));
   } catch (e) {
-    corpo.innerHTML = `<p class="erro">Não populou: ${e.message}. Confira as variáveis do Supabase no painel de deploy (Netlify).</p>`;
+    corpo.innerHTML = `<div class="painel"><p class="erro">Não populou: ${e.message}. Confira as variáveis do Supabase no painel de deploy.</p></div>`;
   }
 }
 
-function tabela(linhas) {
+// ---- tabela legível com busca (desktop e mobile, rolagem com cabeçalho fixo) ----
+function tabela(linhas, opcoes = {}) {
   if (!linhas.length) {
-    const p = document.createElement("p");
-    p.textContent = "Sem registros ainda.";
+    const p = document.createElement("div");
+    p.className = "painel estado";
+    p.textContent = opcoes.vazio || "Sem registros ainda.";
     return p;
   }
-  const cols = Object.keys(linhas[0]);
+  const cols = opcoes.colunas || Object.keys(linhas[0]);
+  const frag = document.createDocumentFragment();
   const wrap = document.createElement("div");
   wrap.className = "wrap";
   const t = document.createElement("table");
-  t.innerHTML = `<thead><tr>${cols.map((c) => `<th>${c}</th>`).join("")}</tr></thead>`;
+  const thead = document.createElement("thead");
+  const trh = document.createElement("tr");
+  for (const c of cols) {
+    const th = document.createElement("th");
+    th.textContent = rotulo(c);
+    if (COLUNAS_TEXTO.has(c)) th.className = "txt";
+    trh.append(th);
+  }
+  if (opcoes.acoes) { const th = document.createElement("th"); th.textContent = "Ações"; trh.append(th); }
+  thead.append(trh);
   const tb = document.createElement("tbody");
-  for (const linha of linhas.slice(0, 100)) {
+  for (const linha of linhas) {
     const tr = document.createElement("tr");
     for (const c of cols) {
       const td = document.createElement("td");
-      td.textContent = fmt(linha[c]);
+      if (COLUNAS_TEXTO.has(c)) td.className = "txt";
+      const v = linha[c];
+      if (c === "triagem" && v) {
+        const s = document.createElement("span");
+        s.className = "selo " + (v === "PRIORITARIA" ? "ok" : v === "EXCLUIR" ? "erro" : "aviso");
+        s.textContent = v;
+        td.append(s);
+      } else if (typeof v === "boolean") {
+        const s = document.createElement("span");
+        s.className = "selo " + (v ? "ac" : "");
+        s.textContent = v ? "sim" : "não";
+        td.append(s);
+      } else if (c.endsWith("_em") || c === "criado_em") {
+        td.textContent = fmtData(v);
+      } else {
+        td.textContent = fmt(v);
+      }
+      tr.append(td);
+    }
+    if (opcoes.acoes) {
+      const td = document.createElement("td");
+      const div = document.createElement("div");
+      div.className = "acoes-linha";
+      div.append(...opcoes.acoes(linha));
+      td.append(div);
       tr.append(td);
     }
     tb.append(tr);
   }
-  t.append(tb);
+  t.append(thead, tb);
   wrap.append(t);
-  return wrap;
+  const dica = document.createElement("p");
+  dica.className = "rolagem-dica";
+  dica.textContent = "Arraste a tabela para o lado para ver todas as colunas.";
+  frag.append(wrap, dica);
+  return frag;
+}
+
+function tabelaComBusca(linhas, moduloId) {
+  const frag = document.createDocumentFragment();
+  const barra = document.createElement("div");
+  barra.className = "tabela-barra";
+  barra.innerHTML = `<input class="busca" type="search" placeholder="Filtrar (competência, CPF, texto…)">
+    <span class="contagem" role="status"></span>`;
+  const area = document.createElement("div");
+  const contagem = barra.querySelector(".contagem");
+  const desenhar = (filtradas) => {
+    const exibidas = filtradas.slice(0, 300);
+    area.replaceChildren(tabela(exibidas, {
+      vazio: linhas.length ? "Nada bate com o filtro." : "Sem registros ainda — importe os XMLs para popular.",
+    }));
+    contagem.textContent = `${filtradas.length} registro(s)`
+      + (filtradas.length > exibidas.length ? ` · mostrando ${exibidas.length}, refine o filtro` : "");
+  };
+  barra.querySelector(".busca").addEventListener("input", (ev) => {
+    const q = ev.target.value.trim().toLowerCase();
+    desenhar(q ? linhas.filter((l) => Object.values(l).join(" ").toLowerCase().includes(q)) : linhas);
+  });
+  desenhar(linhas);
+  frag.append(barra, area);
+  return frag;
+}
+
+function botaoMini(texto, classe, aoClicar) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = `btn btn-mini ${classe}`;
+  b.textContent = texto;
+  b.addEventListener("click", aoClicar);
+  return b;
 }
 
 // ---- Importar XML: parser no navegador, só agregados vão ao banco ----
@@ -141,26 +277,38 @@ function tabela(linhas) {
 // (estado-apurador-*.json). XML bruto e CPF completo nunca saem daqui.
 function telaImportar() {
   corpo.innerHTML = `
-    <p>Selecione a pasta ou os arquivos XML do eSocial. Pode misturar o
-    <b>Cadastro_S1010 do Excel</b> (JSON/CSV, massa padrão das 470 rubricas)
-    e/ou o <b>estado processado</b> do exercício local (JSON).
-    Movimento só S-1200/S-2299/S-2399; S-1010, S-5001, S-5011 e S-3000
-    aproveitados; o resto é ignorado com alerta, como no Excel.
-    Reimportar não duplica: protocolo é o índice único.</p>
-    <p><label>Pasta de XMLs <input id="imp-pasta" type="file" webkitdirectory multiple></label></p>
-    <p><label>Arquivos soltos <input id="imp-arquivos" type="file" multiple accept=".xml,.json,.csv"></label></p>
-    <p><button id="imp-enviar" type="button">Processar e carregar no Supabase</button></p>
-    <progress id="imp-progresso" value="0" max="100" hidden></progress>
-    <p id="imp-status" role="status"></p>
+    <div class="painel">
+      <h3>Carregar a massa do eSocial</h3>
+      <p class="mut">Selecione a pasta ou os arquivos XML. Pode misturar o
+      <b>Cadastro_S1010 do Excel</b> (JSON/CSV, massa padrão das 470 rubricas)
+      e/ou o <b>estado processado</b> do exercício local (JSON).
+      Movimento só S-1200/S-2299/S-2399; S-1010, S-5001, S-5011 e S-3000
+      aproveitados; o resto é ignorado com alerta, como no Excel.
+      Reimportar não duplica: protocolo é o índice único, sem zerar a base.</p>
+      <div class="drop-grade">
+        <label class="drop"><b>Pasta de XMLs</b>
+          <span>Todos os XMLs da pasta, de uma vez</span>
+          <input id="imp-pasta" type="file" webkitdirectory multiple></label>
+        <label class="drop"><b>Arquivos soltos</b>
+          <span>XML, cadastro JSON/CSV ou estado processado</span>
+          <input id="imp-arquivos" type="file" multiple accept=".xml,.json,.csv"></label>
+      </div>
+      <div class="form-acoes">
+        <button id="imp-enviar" type="button" class="btn btn-primario">Processar e carregar no Supabase</button>
+        <span id="imp-status" role="status"></span>
+      </div>
+      <progress id="imp-progresso" value="0" max="100" hidden></progress>
+    </div>
     <div id="imp-resumo"></div>`;
   const status = corpo.querySelector("#imp-status");
   const progresso = corpo.querySelector("#imp-progresso");
-  corpo.querySelector("#imp-enviar").addEventListener("click", async () => {
+  corpo.querySelector("#imp-enviar").addEventListener("click", async (ev) => {
     const arquivos = [
       ...corpo.querySelector("#imp-pasta").files,
       ...corpo.querySelector("#imp-arquivos").files,
     ];
     if (!arquivos.length) { status.textContent = "Selecione a pasta ou os arquivos primeiro."; return; }
+    ev.target.disabled = true;
     try {
       const carga = await processarArquivos(arquivos, (feito, total) => {
         progresso.hidden = false;
@@ -173,7 +321,7 @@ function telaImportar() {
         status.textContent = `Carregando no Supabase… ${feito}/${total} evento(s)`;
       });
       progresso.value = 100;
-      status.textContent = "Carga concluída. Abra Conferência S-5001/S-5011 e CPFs_Match para conferir.";
+      status.innerHTML = `<span class="ok">Carga concluída.</span> Abra Conferência S-5001/S-5011 e CPFs_Match para conferir.`;
       corpo.querySelector("#imp-resumo").replaceChildren(tabela([{
         lote: resultado.lote_id, rubricas: resultado.rubricas,
         eventos_gravados: resultado.gravados, ignorados: carga.resumo.ignorados,
@@ -181,7 +329,7 @@ function telaImportar() {
       }]));
     } catch (e) {
       status.innerHTML = `<span class="erro">Não carregou: ${e.message}</span>`;
-    }
+    } finally { ev.target.disabled = false; }
   });
 }
 
@@ -250,25 +398,46 @@ async function enviarCarga(carga, aoProgresso) {
   return { ...resposta, lote_id: loteId, rubricas: carga.rubricas.length, gravados };
 }
 
-// ---- Cadastro S-1010: tabela + CRUD manual de triagem ----
+
+// ---- Cadastro S-1010: busca, tabela e CRUD manual de triagem ----
 function telaRubricas(linhas) {
-  const form = document.createElement("form");
-  form.innerHTML = `
-    <p>Triagem manual prevalece sobre importação e seed. Para corrigir uma
-    rubrica, preencha a chave e salve; para nova, idem.</p>
-    <label>ideTabRubr <input name="ide_tab_rubr" required size="4"></label>
-    <label>codRubr <input name="cod_rubr" required size="12"></label>
-    <label>iniValid <input name="ini_valid" required placeholder="AAAA-MM" size="8"></label>
-    <label>Descrição <input name="descricao" size="28"></label>
-    <label>codIncCP <input name="cod_inc_cp" size="4"></label>
-    <label>Triagem <select name="triagem">
-      <option value="">—</option><option>PRIORITARIA</option><option>CONDICIONAL</option>
-      <option>EXCLUIR</option><option>REVISAR</option></select></label>
-    <button type="submit">Salvar rubrica</button>
-    <span class="erro" role="alert"></span>`;
+  const frag = document.createDocumentFragment();
+  const painel = document.createElement("div");
+  painel.className = "painel";
+  painel.innerHTML = `
+    <h3>Nova rubrica ou corrigir existente</h3>
+    <p class="mut">Mesmos campos da aba Cadastro_S1010 do Excel. Triagem manual
+    prevalece sobre importação e seed. Clique em <b>Editar</b> numa linha para
+    preencher o formulário.</p>
+    <form id="rub-form">
+      <div class="form-grade">
+        <label>ideTabRubr <input name="ide_tab_rubr" required placeholder="1"></label>
+        <label>codRubr <input name="cod_rubr" required placeholder="1000"></label>
+        <label>iniValid <input name="ini_valid" required placeholder="AAAA-MM" pattern="[0-9]{4}-[0-9]{2}"></label>
+        <label>fimValid <input name="fim_valid" placeholder="AAAA-MM" pattern="[0-9]{4}-[0-9]{2}"></label>
+        <label>Descrição <input name="descricao" placeholder="Nome da rubrica"></label>
+        <label>natRubr <input name="nat_rubr" placeholder="1000"></label>
+        <label>tpRubr <input name="tp_rubr" placeholder="1"></label>
+        <label>codIncCP <input name="cod_inc_cp" placeholder="11"></label>
+        <label>Triagem <select name="triagem">
+          <option value="">— sem triagem —</option>
+          <option>PRIORITARIA</option><option>CONDICIONAL</option>
+          <option>EXCLUIR</option><option>REVISAR</option></select></label>
+      </div>
+      <div class="form-acoes">
+        <button type="submit" class="btn btn-primario">Salvar rubrica</button>
+        <button type="button" class="btn btn-fantasma" id="rub-limpar">Limpar</button>
+        <span class="erro" role="alert"></span>
+        <span class="ok" role="status"></span>
+      </div>
+    </form>`;
+  const form = painel.querySelector("#rub-form");
+  painel.querySelector("#rub-limpar").addEventListener("click", () => form.reset());
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const dados = Object.fromEntries(new FormData(form));
+    const erro = form.querySelector(".erro"), ok = form.querySelector(".ok");
+    erro.textContent = ""; ok.textContent = "";
     try {
       const r = await fetch("/api/modulo?nome=rubricas", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -277,8 +446,165 @@ function telaRubricas(linhas) {
       const resp = await r.json().catch(() => ({}));
       if (r.status === 401) return mostrarLogin("Sessão expirada. Entre de novo.");
       if (!r.ok) throw new Error(resp.erro || r.status);
+      ok.textContent = "Rubrica salva. Recarregando a lista…";
       abrir(MODULOS.find((m) => m.id === "rubricas"));
-    } catch (e) { form.querySelector(".erro").textContent = `Não salvou: ${e.message}`; }
+    } catch (e) { erro.textContent = `Não salvou: ${e.message}`; }
   });
-  corpo.replaceChildren(form, tabela(linhas));
+
+  const barra = document.createElement("div");
+  barra.className = "tabela-barra";
+  barra.innerHTML = `<input class="busca" type="search" placeholder="Buscar rubrica (código, descrição, triagem…)">
+    <span class="contagem" role="status"></span>`;
+  const area = document.createElement("div");
+  const contagem = barra.querySelector(".contagem");
+  const colunas = ["ide_tab_rubr", "cod_rubr", "ini_valid", "fim_valid", "descricao",
+    "nat_rubr", "tp_rubr", "cod_inc_cp", "triagem", "triagem_manual"];
+  const desenhar = (filtradas) => {
+    const exibidas = filtradas.slice(0, 300);
+    area.replaceChildren(tabela(exibidas, {
+      colunas,
+      vazio: linhas.length ? "Nenhuma rubrica bate com a busca." : "Sem rubricas ainda — importe o cadastro ou o seed das 470.",
+      acoes: (linha) => [botaoMini("Editar", "btn-fantasma", () => {
+        for (const campo of colunas) {
+          if (form.elements[campo]) form.elements[campo].value = linha[campo] ?? "";
+        }
+        painel.scrollIntoView({ behavior: "smooth", block: "start" });
+        form.elements.descricao.focus();
+      })],
+    }));
+    contagem.textContent = `${filtradas.length} rubrica(s)`
+      + (filtradas.length > exibidas.length ? ` · mostrando ${exibidas.length}, refine a busca` : "");
+  };
+  barra.querySelector(".busca").addEventListener("input", (ev) => {
+    const q = ev.target.value.trim().toLowerCase();
+    desenhar(q ? linhas.filter((l) => Object.values(l).join(" ").toLowerCase().includes(q)) : linhas);
+  });
+  desenhar(linhas);
+  frag.append(painel, barra, area);
+  corpo.replaceChildren(frag);
+}
+
+// ---- Usuários de login: listar, criar, desativar/reativar, papel ----
+async function usuariosPost(corpoReq) {
+  const r = await fetch("/api/usuarios", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(corpoReq),
+  });
+  const dados = await r.json().catch(() => ({}));
+  if (r.status === 401) { mostrarLogin("Sessão expirada. Entre de novo."); throw new Error("sessão expirada"); }
+  if (!r.ok) throw new Error(dados.erro || r.status);
+  return dados;
+}
+
+function telaUsuarios(dados) {
+  const usuarios = dados.usuarios || [];
+  const frag = document.createDocumentFragment();
+  if (dados.bootstrap) {
+    const aviso = document.createElement("div");
+    aviso.className = "aviso";
+    aviso.innerHTML = `<b>Primeiro acesso:</b> ainda nenhum usuário está marcado como
+      administrador, então quem está logado gerencia. Marque você como
+      <b>admin</b> na lista abaixo para travar esta tela só para administradores.`;
+    frag.append(aviso);
+  }
+  const painel = document.createElement("div");
+  painel.className = "painel";
+  painel.innerHTML = `
+    <h3>Novo usuário</h3>
+    <p class="mut">A senha inicial é definida por você e entregue ao operador
+    fora do sistema; ela não fica registrada aqui. O usuário já nasce confirmado.</p>
+    <form id="usu-form">
+      <div class="form-grade">
+        <label>Nome <input name="nome" placeholder="Nome do operador"></label>
+        <label>Email <input name="email" type="email" required placeholder="operador@empresa.com.br"></label>
+        <label>Senha inicial <input name="senha" type="password" required minlength="8" autocomplete="new-password">
+          <span class="dica">Mínimo de 8 caracteres</span></label>
+        <label>Papel <select name="papel">
+          <option value="operador">Operador</option>
+          <option value="admin">Administrador</option></select></label>
+      </div>
+      <div class="form-acoes">
+        <button type="submit" class="btn btn-primario">Criar usuário</button>
+        <span class="erro" role="alert"></span>
+        <span class="ok" role="status"></span>
+      </div>
+    </form>`;
+  const form = painel.querySelector("#usu-form");
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const dadosForm = Object.fromEntries(new FormData(form));
+    const erro = form.querySelector(".erro"), ok = form.querySelector(".ok");
+    erro.textContent = ""; ok.textContent = "";
+    try {
+      await usuariosPost({ acao: "criar", ...dadosForm });
+      form.reset();
+      ok.textContent = "Usuário criado. Recarregando a lista…";
+      abrir(MODULOS.find((m) => m.id === "usuarios"));
+    } catch (e) { erro.textContent = `Não criou: ${e.message}`; }
+  });
+  frag.append(painel);
+
+  const area = document.createElement("div");
+  const linhas = usuarios.map((u) => ({
+    usuario: u.nome || "—",
+    email: u.email || "—",
+    papel: u.papel,
+    status: u.ativo ? "ativo" : "desativado",
+    ultimo_login: u.ultimo_login,
+    criado_em: u.criado_em,
+    _u: u,
+  }));
+  area.replaceChildren(tabela(linhas, {
+    colunas: ["usuario", "email", "papel", "status", "ultimo_login", "criado_em"],
+    vazio: "Nenhum usuário de login ainda.",
+    acoes: (linha) => {
+      const u = linha._u;
+      const botoes = [];
+      if (u.papel !== "admin") {
+        botoes.push(botaoMini("Tornar admin", "btn-fantasma", async () => {
+          if (!confirm(`Tornar ${u.email} administrador?`)) return;
+          try { await usuariosPost({ acao: "papel", id: u.id, papel: "admin" }); abrir(MODULOS.find((m) => m.id === "usuarios")); }
+          catch (e) { alert(`Não alterou: ${e.message}`); }
+        }));
+      } else if (!u.voce) {
+        botoes.push(botaoMini("Tornar operador", "btn-fantasma", async () => {
+          if (!confirm(`Tirar o papel de admin de ${u.email}?`)) return;
+          try { await usuariosPost({ acao: "papel", id: u.id, papel: "operador" }); abrir(MODULOS.find((m) => m.id === "usuarios")); }
+          catch (e) { alert(`Não alterou: ${e.message}`); }
+        }));
+      }
+      if (u.ativo && !u.voce) {
+        botoes.push(botaoMini("Desativar", "btn-perigo", async () => {
+          if (!confirm(`Desativar o login de ${u.email}? Ele não entra mais até reativar.`)) return;
+          try { await usuariosPost({ acao: "desativar", id: u.id }); abrir(MODULOS.find((m) => m.id === "usuarios")); }
+          catch (e) { alert(`Não desativou: ${e.message}`); }
+        }));
+      }
+      if (!u.ativo) {
+        botoes.push(botaoMini("Reativar", "btn-fantasma", async () => {
+          try { await usuariosPost({ acao: "reativar", id: u.id }); abrir(MODULOS.find((m) => m.id === "usuarios")); }
+          catch (e) { alert(`Não reativou: ${e.message}`); }
+        }));
+      }
+      if (u.voce) {
+        const s = document.createElement("span");
+        s.className = "selo ac";
+        s.textContent = "você";
+        botoes.push(s);
+      }
+      return botoes;
+    },
+  }));
+  // Selos de papel/status mais legíveis que texto puro.
+  area.querySelectorAll("tbody tr").forEach((tr, i) => {
+    const u = usuarios[i];
+    if (!u) return;
+    const tdPapel = tr.children[2], tdStatus = tr.children[3];
+    tdPapel.innerHTML = `<span class="selo ${u.papel === "admin" ? "ac" : ""}">${u.papel}</span>`;
+    tdStatus.innerHTML = `<span class="selo ${u.ativo ? "ok" : "erro"}">${u.ativo ? "ativo" : "desativado"}</span>`;
+    tr.children[0].classList.add("txt");
+    tr.children[1].classList.add("txt");
+  });
+  frag.append(area);
+  corpo.replaceChildren(frag);
 }

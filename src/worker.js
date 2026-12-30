@@ -6,6 +6,7 @@ import { loginHandler } from "../lib/login.js";
 import { logoutHandler } from "../lib/logout.js";
 import { moduloHandler } from "../lib/modulo.js";
 import { importarHandler } from "../lib/importar.js";
+import { usuariosHandler } from "../lib/usuarios.js";
 import { adaptarCloudflare } from "../lib/cloudflare-adapter.js";
 
 const ROTAS_API = new Map([
@@ -13,6 +14,7 @@ const ROTAS_API = new Map([
   ["/api/logout", adaptarCloudflare(logoutHandler)],
   ["/api/modulo", adaptarCloudflare(moduloHandler)],
   ["/api/importar", adaptarCloudflare(importarHandler)],
+  ["/api/usuarios", adaptarCloudflare(usuariosHandler)],
 ]);
 
 export default {
