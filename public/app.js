@@ -3,7 +3,7 @@
 // Excel). Nenhuma chave do Supabase no navegador: login e dados passam pelas
 // rotas /api/* com cookie HttpOnly de sessão. Tema claro/escuro com toggle
 // persistente em localStorage (o <head> aplica antes da pintura).
-import { eventosDoEstado, montarCarga, parseCsvCadastro, parseXml, rubricasDoCadastro } from "./parser.js";
+import { dividirEventosImportacao, eventosDoEstado, montarCarga, parseCsvCadastro, parseXml, rubricasDoCadastro } from "./parser.js";
 
 const MODULOS = [
   { id: "dashboard", icone: "◫", titulo: "Dashboard · Resumo 60 meses", desc: "Potencial, provado, cobertura e competências", rota: "/api/modulo?nome=dashboard" },
@@ -432,7 +432,6 @@ async function processarArquivos(arquivos, aoProgresso) {
 }
 
 async function enviarCarga(carga, aoProgresso) {
-  const CHUNK = 200;
   const post = async (corpoReq) => {
     const r = await fetch("/api/importar", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -445,12 +444,26 @@ async function enviarCarga(carga, aoProgresso) {
   };
   let resposta = await post({ lote: { qtd_arquivos: carga.resumo.arquivos }, rubricas: carga.rubricas, eventos: [] });
   const loteId = resposta.lote_id;
-  let gravados = 0;
-  for (let i = 0; i < carga.eventos.length; i += CHUNK) {
-    resposta = await post({ lote_id: loteId, eventos: carga.eventos.slice(i, i + CHUNK) });
-    gravados += resposta.gravados || 0;
-    aoProgresso(Math.min(i + CHUNK, carga.eventos.length), carga.eventos.length);
-  }
+  let gravados = 0, enviados = 0;
+  const enviarChunk = async (eventos) => {
+    try {
+      const r = await post({ lote_id: loteId, eventos });
+      gravados += r.gravados || 0;
+      enviados += eventos.length;
+      aoProgresso(enviados, carga.eventos.length);
+      return r;
+    } catch (e) {
+      // Worker estourou subrequests ou chunk pesado: divide ao meio e
+      // retoma. Reenviar é seguro (protocolo é índice único/upsert).
+      if (eventos.length > 1 && /subrequest|too many|413|502|503|504/i.test(e.message)) {
+        const meio = Math.ceil(eventos.length / 2);
+        await enviarChunk(eventos.slice(0, meio));
+        return enviarChunk(eventos.slice(meio));
+      }
+      throw e;
+    }
+  };
+  for (const chunk of dividirEventosImportacao(carga.eventos)) resposta = await enviarChunk(chunk);
   resposta = await post({
     lote_id: loteId, eventos: [], finalizar: true,
     alertas: carga.alertas, resumo: carga.resumo,

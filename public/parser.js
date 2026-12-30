@@ -411,3 +411,22 @@ export async function montarCarga({ eventos, rubricasCadastro = [], ignorados = 
   ];
   return { rubricas, eventos: saida, alertas, resumo };
 }
+
+// Chunks adaptativos para o limite de subrequests do Cloudflare Worker:
+// poucos eventos, poucos filhos e payload limitado. Um evento gigante vai
+// sozinho; se ainda assim falhar, o front divide o chunk e retoma com
+// segurança (upsert por protocolo).
+export function dividirEventosImportacao(eventos, { maxEventos = 100, maxFilhos = 2000, maxBytes = 750000 } = {}) {
+  const chunks = [];
+  let atual = [], filhos = 0, bytes = 2;
+  for (const ev of eventos || []) {
+    const qtdFilhos = (ev.itens?.length || 0) + (ev.bases?.length || 0) + (ev.fechamento ? 1 : 0);
+    const tamanho = JSON.stringify(ev).length + 1;
+    if (atual.length && (atual.length >= maxEventos || filhos + qtdFilhos > maxFilhos || bytes + tamanho > maxBytes)) {
+      chunks.push(atual); atual = []; filhos = 0; bytes = 2;
+    }
+    atual.push(ev); filhos += qtdFilhos; bytes += tamanho;
+  }
+  if (atual.length) chunks.push(atual);
+  return chunks;
+}

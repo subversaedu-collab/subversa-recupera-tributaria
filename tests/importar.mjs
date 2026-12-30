@@ -8,7 +8,7 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = "service-de-teste-local";
 process.env.SESSION_SECRET = "segredo-de-teste-local";
 delete process.env.IMPORT_TOKEN;
 
-const { montarCarga, parseXml, rubricasDoCadastro } = await import("../public/parser.js");
+const { dividirEventosImportacao, montarCarga, parseXml, rubricasDoCadastro } = await import("../public/parser.js");
 
 const env = (evt) => `<?xml version="1.0"?><eSocial xmlns="http://www.esocial.gov.br/schema/evt/teste">${evt}</eSocial>`;
 const xmls = [
@@ -137,4 +137,27 @@ assert.deepEqual(itensGravados.map((i) => [i.cod_rubr, i.cod_inc_cp, i.rubrica_c
   [["9003", "11", "9003"], ["9004F", "21", "9004"]],
   "cod_inc_cp e rubrica resolvida gravados (férias-F inclusive)");
 
-console.log("importar: parser, tpValor repetido somado, reimportação segura, sessão sem token, bulk upsert, triagem manual e resolução pelo cadastro do banco OK");
+// Chunk adaptativo: limita eventos/filhos/payload para o Worker.
+const muitos = Array.from({ length: 250 }, (_, i) => ({ protocolo: `P${i}`, itens: Array(30).fill({ valor: 1 }), bases: [] }));
+const chunks = dividirEventosImportacao(muitos);
+assert.ok(chunks.length >= 4 && chunks.every((c) => c.length <= 100), "chunks adaptativos por filhos/eventos");
+assert.equal(chunks.flat().length, 250);
+
+// Pior caso de subrequests: 200 exclusões S-3000 no chunk. Antes era um
+// PATCH por alvo (+ um por exclusão prévia) e estourava o Worker; agora
+// filtros in.() em lotes de 50 mantêm a invocação bem abaixo do limite.
+chamadas.length = 0;
+const exclusoes200 = Array.from({ length: 200 }, (_, i) => ({
+  tipo_evento: "S-3000", protocolo: `EXC-${i}`, competencia: "2026-06",
+  cpf_hash: null, cpf_mascarado: null, vigente: true,
+  substitui_protocolo: `ALVO-${i}`, itens: [], bases: [], fechamento: null,
+}));
+res = mockRes();
+await importar(req({ headers: { cookie }, body: { lote_id: "lote-1", eventos: exclusoes200 } }), res);
+assert.equal(res.statusCode, 200, "chunk de 200 exclusões importa");
+assert.equal(res.corpo.gravados, 200);
+assert.ok(chamadas.length < 30, `subrequests por invocação sob controle: ${chamadas.length}`);
+const patchesAlvo = chamadas.filter((c) => c.url.includes("eventos_esocial?protocolo=in.") && c.opcoes.method === "PATCH");
+assert.equal(patchesAlvo.length, 4, "alvos de exclusão em 4 PATCH bulk, não 200");
+
+console.log("importar: parser, tpValor repetido somado, reimportação segura, sessão sem token, bulk upsert, subrequests sob controle, triagem manual e resolução pelo cadastro do banco OK");
