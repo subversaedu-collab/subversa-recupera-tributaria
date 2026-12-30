@@ -78,7 +78,7 @@ const [html, app] = await Promise.all([
 assert.match(html, /<title>Subverta \| Apurador de Verbas Indenizatórias<\/title>/);
 assert.match(html, /id="login-olho"/);
 assert.match(app, /Mostrar CPF/);
-assert.match(app, /TOTAL \(filtro\)/);
+assert.match(app, /TOTAL \(tela\)/);
 assert.match(app, /abrirDetalhe/);
 assert.match(app, /Exportar XLSX/);
 

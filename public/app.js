@@ -383,11 +383,12 @@ function tabelaComBusca(linhas, moduloId, opcoes = {}) {
   const desenhar = (filtradas) => {
     filtradasAtuais = filtradas;
     const exibidas = filtradas.slice(0, 300);
+    // Total do filtro = total do que está populado/exibido na tela agora.
     area.replaceChildren(tabela(exibidas, {
       colunas: cols.length ? cols : undefined,
       mostrarCpf,
       aoClicarLinha: opcoes.aoClicarLinha,
-      totais: { linhas: filtradas, rotulo: "TOTAL (filtro)" },
+      totais: { linhas: exibidas, rotulo: "TOTAL (tela)" },
       vazio: linhas.length ? "Nada bate com o filtro." : "Sem registros ainda — importe os XMLs para popular.",
     }));
     contagem.textContent = `${fmtQuantidade(filtradas.length)} registro(s)`
@@ -743,6 +744,7 @@ function telaRubricas(linhas) {
   const desenhar = (filtradas) => {
     filtradasAtuais = filtradas;
     const exibidas = filtradas.slice(0, 300);
+    // Total do filtro = total do que está populado/exibido na tela agora.
     area.replaceChildren(tabela(exibidas, {
       colunas,
       vazio: linhas.length ? "Nenhuma rubrica bate com a busca." : "Sem rubricas ainda — importe o cadastro ou o seed das 470.",
