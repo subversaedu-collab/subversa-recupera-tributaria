@@ -220,3 +220,36 @@ progress{width:100%; height:14px; accent-color:var(--ac)}
   .login-wrap{padding:28px 14px}
   .form-grade{grid-template-columns:1fr 1fr}
 }
+
+/* ---------- padrão CRUD: coluna AÇÃO com ícones ---------- */
+th.acao-col,td.acao-col{text-align:center; width:1%; white-space:nowrap}
+.acoes-linha{justify-content:center; flex-wrap:nowrap}
+.btn-icone{
+  width:34px; height:34px; padding:0; display:inline-grid; place-items:center;
+  border-radius:9px; border:1px solid var(--bd); background:var(--card);
+  color:var(--mut); cursor:pointer; transition:color .15s,border-color .15s,background .15s;
+}
+.btn-icone svg{width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round}
+.btn-icone:hover{color:var(--ac); border-color:var(--ac); background:var(--ac-suave)}
+.btn-icone.perigo:hover{color:var(--erro); border-color:var(--erro); background:var(--erro-bg)}
+.btn-icone:focus-visible{outline:2px solid var(--ac); outline-offset:2px}
+.btn-icone[disabled]{opacity:.4; cursor:not-allowed}
+.btn-incluir{display:inline-flex; align-items:center; gap:8px}
+.btn-incluir svg{width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round}
+
+/* ---------- consulta (lupa): diálogo de detalhes ---------- */
+dialog.consulta{
+  border:1px solid var(--bd); border-radius:18px; background:var(--card);
+  color:var(--tx); padding:0; width:min(520px,calc(100vw - 32px));
+  box-shadow:var(--sombra);
+}
+dialog.consulta::backdrop{background:rgba(5,15,11,.55); backdrop-filter:blur(2px)}
+.consulta-cabeca{
+  display:flex; align-items:center; justify-content:space-between; gap:14px;
+  padding:18px 22px 0;
+}
+.consulta-cabeca h3{margin:0; font-size:1.15rem}
+.consulta-corpo{padding:14px 22px 22px}
+.detalhes{display:grid; grid-template-columns:auto 1fr; gap:9px 18px; margin:0}
+.detalhes dt{color:var(--mut); font-weight:600; font-size:.88rem}
+.detalhes dd{margin:0; word-break:break-word}

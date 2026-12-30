@@ -151,3 +151,10 @@ DARF 345,467.24.
   estado inicial. Marque-se como admin na tela (ou defina `ADMIN_EMAILS`)
   para travar o gerenciamento só para administradores; operador continua
   usando os demais módulos.
+
+- **Padrão CRUD nas grades** (Rubricas e Usuários): última coluna **AÇÃO**
+  com ícones — lápis editar, lupa consultar (somente leitura) e lixeira
+  excluir com confirmação — todos com tooltip e `aria-label`, mais botão
+  **Incluir**. Em usuários, excluir apaga o login definitivamente;
+  desativar só bloqueia e pode reativar. Em rubricas, excluir remove pela
+  chave ideTabRubr+codRubr+iniValid (reimportar/seed pode trazê-la de volta).

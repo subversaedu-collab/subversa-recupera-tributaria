@@ -36,11 +36,16 @@ globalThis.fetch = async (url, opcoes = {}) => {
     return responder(201, novo);
   }
   const m = url.match(/\/auth\/v1\/admin\/users\/(.+)$/);
+  if (m && opcoes.method === "DELETE") {
+    banco = banco.filter((u) => u.id !== decodeURIComponent(m[1]));
+    return responder(200, {});
+  }
   if (m && opcoes.method === "PUT") {
     const alvo = banco.find((u) => u.id === decodeURIComponent(m[1]));
     const corpo = JSON.parse(opcoes.body);
     if (corpo.ban_duration) alvo.banned_until = corpo.ban_duration === "none" ? null : "2126-01-01T00:00:00Z";
     if (corpo.app_metadata) alvo.app_metadata = corpo.app_metadata;
+    if (corpo.user_metadata) alvo.user_metadata = corpo.user_metadata;
     return responder(200, alvo);
   }
   return responder(404, { msg: "rota stub desconhecida" });
@@ -120,5 +125,22 @@ await usuariosHandler(req({ method: "POST",
   headers: { ...edu, origin: "https://malicioso.example", host: "apurador.workers.dev" },
   body: { acao: "desativar", id: opId } }), res);
 assert.equal(res.statusCode, 403);
+
+// Editar (lápis): nome/papel/nova senha; senha não volta.
+res = mockRes();
+await usuariosHandler(req({ method: "POST", headers: edu,
+  body: { acao: "editar", id: opId, nome: "Operadora Chefe", papel: "operador", senha: "nova-senha-456" } }), res);
+assert.equal(res.statusCode, 200);
+assert.equal(res.corpo.usuario.nome, "Operadora Chefe");
+assert.ok(!JSON.stringify(res.corpo).includes("nova-senha-456"));
+
+// Excluir (lixeira): definitivo; não exclui a si mesmo.
+res = mockRes();
+await usuariosHandler(req({ method: "POST", headers: edu, body: { acao: "excluir", id: "edu-1" } }), res);
+assert.equal(res.statusCode, 400);
+res = mockRes();
+await usuariosHandler(req({ method: "POST", headers: edu, body: { acao: "excluir", id: opId } }), res);
+assert.equal(res.statusCode, 200);
+assert.equal(banco.some((u) => u.id === opId), false);
 
 console.log("usuarios ok: sessão, bootstrap, admin, criar/desativar/reativar, sem vazar senha/chave");

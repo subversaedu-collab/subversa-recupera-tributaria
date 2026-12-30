@@ -192,7 +192,7 @@ function tabela(linhas, opcoes = {}) {
     if (COLUNAS_TEXTO.has(c)) th.className = "txt";
     trh.append(th);
   }
-  if (opcoes.acoes) { const th = document.createElement("th"); th.textContent = "Ações"; trh.append(th); }
+  if (opcoes.acoes) { const th = document.createElement("th"); th.textContent = "AÇÃO"; th.className = "acao-col"; trh.append(th); }
   thead.append(trh);
   const tb = document.createElement("tbody");
   for (const linha of linhas) {
@@ -220,6 +220,7 @@ function tabela(linhas, opcoes = {}) {
     }
     if (opcoes.acoes) {
       const td = document.createElement("td");
+      td.className = "acao-col";
       const div = document.createElement("div");
       div.className = "acoes-linha";
       div.append(...opcoes.acoes(linha));
@@ -269,6 +270,63 @@ function botaoMini(texto, classe, aoClicar) {
   b.textContent = texto;
   b.addEventListener("click", aoClicar);
   return b;
+}
+
+// ---- padrão CRUD: ícones da coluna AÇÃO (lápis, lupa, lixeira, incluir) ----
+const ICONES = {
+  editar: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  consultar: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+  excluir: '<path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/>',
+  incluir: '<path d="M12 5v14M5 12h14"/>',
+};
+function botaoIcone(tipo, rotuloAcao, aoClicar, perigo = false) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "btn-icone" + (perigo ? " perigo" : "");
+  b.title = rotuloAcao;               // tooltip
+  b.setAttribute("aria-label", rotuloAcao);
+  b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONES[tipo]}</svg>`;
+  b.addEventListener("click", aoClicar);
+  return b;
+}
+function botaoIncluir(texto, aoClicar) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "btn btn-primario btn-incluir";
+  b.title = texto;
+  b.setAttribute("aria-label", texto);
+  b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONES.incluir}</svg>`;
+  b.append(document.createTextNode(texto));
+  b.addEventListener("click", aoClicar);
+  return b;
+}
+// Lupa: consulta somente leitura dos campos do registro.
+function consultar(tituloConsulta, pares) {
+  document.querySelector("dialog.consulta")?.remove();
+  const dlg = document.createElement("dialog");
+  dlg.className = "consulta";
+  dlg.setAttribute("aria-label", tituloConsulta);
+  const cabeca = document.createElement("div");
+  cabeca.className = "consulta-cabeca";
+  const h = document.createElement("h3");
+  h.textContent = tituloConsulta;
+  const fechar = botaoMini("Fechar", "btn-fantasma", () => dlg.close());
+  cabeca.append(h, fechar);
+  const corpoDlg = document.createElement("div");
+  corpoDlg.className = "consulta-corpo";
+  const dl = document.createElement("dl");
+  dl.className = "detalhes";
+  for (const [rot, valor] of pares) {
+    const dt = document.createElement("dt"); dt.textContent = rot;
+    const dd = document.createElement("dd"); dd.textContent = valor ?? "—";
+    dl.append(dt, dd);
+  }
+  corpoDlg.append(dl);
+  dlg.append(cabeca, corpoDlg);
+  dlg.addEventListener("click", (ev) => { if (ev.target === dlg) dlg.close(); });
+  document.body.append(dlg);
+  dlg.showModal();
+  fechar.focus();
 }
 
 // ---- Importar XML: parser no navegador, só agregados vão ao banco ----
@@ -407,8 +465,8 @@ function telaRubricas(linhas) {
   painel.innerHTML = `
     <h3>Nova rubrica ou corrigir existente</h3>
     <p class="mut">Mesmos campos da aba Cadastro_S1010 do Excel. Triagem manual
-    prevalece sobre importação e seed. Clique em <b>Editar</b> numa linha para
-    preencher o formulário.</p>
+    prevalece sobre importação e seed. Na coluna <b>AÇÃO</b>: lápis edita,
+    lupa consulta e lixeira exclui (com confirmação).</p>
     <form id="rub-form">
       <div class="form-grade">
         <label>ideTabRubr <input name="ide_tab_rubr" required placeholder="1"></label>
@@ -455,6 +513,11 @@ function telaRubricas(linhas) {
   barra.className = "tabela-barra";
   barra.innerHTML = `<input class="busca" type="search" placeholder="Buscar rubrica (código, descrição, triagem…)">
     <span class="contagem" role="status"></span>`;
+  barra.append(botaoIncluir("Incluir rubrica", () => {
+    form.reset();
+    painel.scrollIntoView({ behavior: "smooth", block: "start" });
+    form.elements.ide_tab_rubr.focus();
+  }));
   const area = document.createElement("div");
   const contagem = barra.querySelector(".contagem");
   const colunas = ["ide_tab_rubr", "cod_rubr", "ini_valid", "fim_valid", "descricao",
@@ -464,13 +527,36 @@ function telaRubricas(linhas) {
     area.replaceChildren(tabela(exibidas, {
       colunas,
       vazio: linhas.length ? "Nenhuma rubrica bate com a busca." : "Sem rubricas ainda — importe o cadastro ou o seed das 470.",
-      acoes: (linha) => [botaoMini("Editar", "btn-fantasma", () => {
-        for (const campo of colunas) {
-          if (form.elements[campo]) form.elements[campo].value = linha[campo] ?? "";
-        }
-        painel.scrollIntoView({ behavior: "smooth", block: "start" });
-        form.elements.descricao.focus();
-      })],
+      acoes: (linha) => [
+        botaoIcone("editar", `Editar rubrica ${linha.cod_rubr}`, () => {
+          for (const campo of colunas) {
+            if (form.elements[campo]) form.elements[campo].value = linha[campo] ?? "";
+          }
+          painel.scrollIntoView({ behavior: "smooth", block: "start" });
+          form.elements.descricao.focus();
+        }),
+        botaoIcone("consultar", `Consultar rubrica ${linha.cod_rubr}`, () => {
+          consultar(`Rubrica ${linha.cod_rubr}`, colunas.map((c) => [
+            rotulo(c),
+            c === "triagem_manual" ? (linha[c] ? "sim" : "não") : (linha[c] ?? "—"),
+          ]));
+        }),
+        botaoIcone("excluir", `Excluir rubrica ${linha.cod_rubr}`, async () => {
+          if (!confirm(`Excluir a rubrica ${linha.cod_rubr} (${linha.descricao || "sem descrição"}, iniValid ${linha.ini_valid})?\n\nReimportar ou rodar o seed pode trazê-la de volta.`)) return;
+          try {
+            const r = await fetch("/api/modulo?nome=rubricas", {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ acao: "excluir", rubrica: {
+                ide_tab_rubr: linha.ide_tab_rubr, cod_rubr: linha.cod_rubr, ini_valid: linha.ini_valid,
+              } }),
+            });
+            const resp = await r.json().catch(() => ({}));
+            if (r.status === 401) return mostrarLogin("Sessão expirada. Entre de novo.");
+            if (!r.ok) throw new Error(resp.erro || r.status);
+            abrir(MODULOS.find((m) => m.id === "rubricas"));
+          } catch (e) { alert(`Não excluiu: ${e.message}`); }
+        }, true),
+      ],
     }));
     contagem.textContent = `${filtradas.length} rubrica(s)`
       + (filtradas.length > exibidas.length ? ` · mostrando ${exibidas.length}, refine a busca` : "");
@@ -503,46 +589,106 @@ function telaUsuarios(dados) {
     const aviso = document.createElement("div");
     aviso.className = "aviso";
     aviso.innerHTML = `<b>Primeiro acesso:</b> ainda nenhum usuário está marcado como
-      administrador, então quem está logado gerencia. Marque você como
-      <b>admin</b> na lista abaixo para travar esta tela só para administradores.`;
+      administrador, então quem está logado gerencia. Use o lápis na sua linha,
+      marque-se <b>admin</b> e salve para travar esta tela só para administradores.`;
     frag.append(aviso);
   }
   const painel = document.createElement("div");
   painel.className = "painel";
   painel.innerHTML = `
-    <h3>Novo usuário</h3>
-    <p class="mut">A senha inicial é definida por você e entregue ao operador
-    fora do sistema; ela não fica registrada aqui. O usuário já nasce confirmado.</p>
+    <h3 id="usu-titulo">Incluir usuário</h3>
+    <p class="mut">A senha é definida por você e entregue ao operador fora do
+    sistema; ela não fica registrada aqui. O usuário já nasce confirmado.
+    Na coluna <b>AÇÃO</b>: lápis edita, lupa consulta e lixeira exclui
+    definitivamente (com confirmação). Desativar só bloqueia o login.</p>
     <form id="usu-form">
+      <input type="hidden" name="id">
       <div class="form-grade">
         <label>Nome <input name="nome" placeholder="Nome do operador"></label>
         <label>Email <input name="email" type="email" required placeholder="operador@empresa.com.br"></label>
-        <label>Senha inicial <input name="senha" type="password" required minlength="8" autocomplete="new-password">
-          <span class="dica">Mínimo de 8 caracteres</span></label>
+        <label><span id="usu-senha-rotulo">Senha inicial</span>
+          <input name="senha" type="password" required minlength="8" autocomplete="new-password">
+          <span class="dica" id="usu-senha-dica">Mínimo de 8 caracteres</span></label>
         <label>Papel <select name="papel">
           <option value="operador">Operador</option>
           <option value="admin">Administrador</option></select></label>
       </div>
       <div class="form-acoes">
-        <button type="submit" class="btn btn-primario">Criar usuário</button>
+        <button type="submit" class="btn btn-primario" id="usu-salvar">Incluir usuário</button>
+        <button type="button" class="btn btn-fantasma" id="usu-cancelar" hidden>Cancelar edição</button>
         <span class="erro" role="alert"></span>
         <span class="ok" role="status"></span>
       </div>
     </form>`;
   const form = painel.querySelector("#usu-form");
+  const tituloForm = painel.querySelector("#usu-titulo");
+  const btnSalvar = painel.querySelector("#usu-salvar");
+  const btnCancelar = painel.querySelector("#usu-cancelar");
+  const modoIncluir = () => {
+    form.reset();
+    form.elements.id.value = "";
+    form.elements.email.disabled = false;
+    form.elements.senha.required = true;
+    painel.querySelector("#usu-senha-rotulo").textContent = "Senha inicial";
+    painel.querySelector("#usu-senha-dica").textContent = "Mínimo de 8 caracteres";
+    tituloForm.textContent = "Incluir usuário";
+    btnSalvar.textContent = "Incluir usuário";
+    btnCancelar.hidden = true;
+  };
+  const modoEditar = (u) => {
+    form.reset();
+    form.elements.id.value = u.id;
+    form.elements.nome.value = u.nome || "";
+    form.elements.email.value = u.email || "";
+    form.elements.email.disabled = true; // email é o login, não muda aqui
+    form.elements.papel.value = u.papel;
+    form.elements.senha.required = false;
+    painel.querySelector("#usu-senha-rotulo").textContent = "Nova senha (opcional)";
+    painel.querySelector("#usu-senha-dica").textContent = "Deixe em branco para manter a atual";
+    tituloForm.textContent = `Editar usuário ${u.email}`;
+    btnSalvar.textContent = "Salvar alterações";
+    btnCancelar.hidden = false;
+    painel.scrollIntoView({ behavior: "smooth", block: "start" });
+    form.elements.nome.focus();
+  };
+  btnCancelar.addEventListener("click", modoIncluir);
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    const dadosForm = Object.fromEntries(new FormData(form));
+    const id = form.elements.id.value;
+    const dadosForm = {
+      nome: form.elements.nome.value.trim(),
+      papel: form.elements.papel.value,
+      senha: form.elements.senha.value,
+    };
     const erro = form.querySelector(".erro"), ok = form.querySelector(".ok");
     erro.textContent = ""; ok.textContent = "";
     try {
-      await usuariosPost({ acao: "criar", ...dadosForm });
-      form.reset();
-      ok.textContent = "Usuário criado. Recarregando a lista…";
+      if (id) {
+        await usuariosPost({ acao: "editar", id, ...dadosForm });
+        ok.textContent = "Usuário atualizado. Recarregando a lista…";
+      } else {
+        await usuariosPost({ acao: "criar", email: form.elements.email.value.trim(), ...dadosForm });
+        ok.textContent = "Usuário incluído. Recarregando a lista…";
+      }
       abrir(MODULOS.find((m) => m.id === "usuarios"));
-    } catch (e) { erro.textContent = `Não criou: ${e.message}`; }
+    } catch (e) { erro.textContent = `Não salvou: ${e.message}`; }
   });
   frag.append(painel);
+
+  const barra = document.createElement("div");
+  barra.className = "tabela-barra";
+  const contagem = document.createElement("span");
+  contagem.className = "contagem";
+  contagem.textContent = `${usuarios.length} usuário(s)`;
+  barra.append(
+    botaoIncluir("Incluir usuário", () => {
+      modoIncluir();
+      painel.scrollIntoView({ behavior: "smooth", block: "start" });
+      form.elements.nome.focus();
+    }),
+    contagem,
+  );
+  frag.append(barra);
 
   const area = document.createElement("div");
   const linhas = usuarios.map((u) => ({
@@ -556,37 +702,45 @@ function telaUsuarios(dados) {
   }));
   area.replaceChildren(tabela(linhas, {
     colunas: ["usuario", "email", "papel", "status", "ultimo_login", "criado_em"],
-    vazio: "Nenhum usuário de login ainda.",
+    vazio: "Nenhum usuário de login ainda. Use Incluir usuário.",
     acoes: (linha) => {
       const u = linha._u;
-      const botoes = [];
-      if (u.papel !== "admin") {
-        botoes.push(botaoMini("Tornar admin", "btn-fantasma", async () => {
-          if (!confirm(`Tornar ${u.email} administrador?`)) return;
-          try { await usuariosPost({ acao: "papel", id: u.id, papel: "admin" }); abrir(MODULOS.find((m) => m.id === "usuarios")); }
-          catch (e) { alert(`Não alterou: ${e.message}`); }
-        }));
-      } else if (!u.voce) {
-        botoes.push(botaoMini("Tornar operador", "btn-fantasma", async () => {
-          if (!confirm(`Tirar o papel de admin de ${u.email}?`)) return;
-          try { await usuariosPost({ acao: "papel", id: u.id, papel: "operador" }); abrir(MODULOS.find((m) => m.id === "usuarios")); }
-          catch (e) { alert(`Não alterou: ${e.message}`); }
-        }));
-      }
-      if (u.ativo && !u.voce) {
-        botoes.push(botaoMini("Desativar", "btn-perigo", async () => {
-          if (!confirm(`Desativar o login de ${u.email}? Ele não entra mais até reativar.`)) return;
-          try { await usuariosPost({ acao: "desativar", id: u.id }); abrir(MODULOS.find((m) => m.id === "usuarios")); }
-          catch (e) { alert(`Não desativou: ${e.message}`); }
-        }));
-      }
-      if (!u.ativo) {
-        botoes.push(botaoMini("Reativar", "btn-fantasma", async () => {
-          try { await usuariosPost({ acao: "reativar", id: u.id }); abrir(MODULOS.find((m) => m.id === "usuarios")); }
-          catch (e) { alert(`Não reativou: ${e.message}`); }
-        }));
-      }
-      if (u.voce) {
+      const botoes = [
+        botaoIcone("editar", `Editar usuário ${u.email}`, () => modoEditar(u)),
+        botaoIcone("consultar", `Consultar usuário ${u.email}`, () => {
+          consultar(`Usuário ${u.email}`, [
+            ["Nome", u.nome || "—"],
+            ["Email", u.email || "—"],
+            ["Papel", u.papel],
+            ["Status", u.ativo ? "ativo" : "desativado"],
+            ["Email confirmado", u.confirmado ? "sim" : "não"],
+            ["Último login", fmtData(u.ultimo_login)],
+            ["Criado em", fmtData(u.criado_em)],
+            ["É você", u.voce ? "sim" : "não"],
+          ]);
+        }),
+      ];
+      if (!u.voce) {
+        botoes.push(botaoIcone("excluir", `Excluir usuário ${u.email}`, async () => {
+          if (!confirm(`Excluir DEFINITIVAMENTE o usuário ${u.email}?\n\nIsso apaga o login no Supabase e não tem volta. Para só bloquear o acesso, use Desativar.`)) return;
+          try {
+            await usuariosPost({ acao: "excluir", id: u.id });
+            abrir(MODULOS.find((m) => m.id === "usuarios"));
+          } catch (e) { alert(`Não excluiu: ${e.message}`); }
+        }, true));
+        if (u.ativo) {
+          botoes.push(botaoMini("Desativar", "btn-perigo", async () => {
+            if (!confirm(`Desativar o login de ${u.email}? Ele não entra mais até reativar.`)) return;
+            try { await usuariosPost({ acao: "desativar", id: u.id }); abrir(MODULOS.find((m) => m.id === "usuarios")); }
+            catch (e) { alert(`Não desativou: ${e.message}`); }
+          }));
+        } else {
+          botoes.push(botaoMini("Reativar", "btn-fantasma", async () => {
+            try { await usuariosPost({ acao: "reativar", id: u.id }); abrir(MODULOS.find((m) => m.id === "usuarios")); }
+            catch (e) { alert(`Não reativou: ${e.message}`); }
+          }));
+        }
+      } else {
         const s = document.createElement("span");
         s.className = "selo ac";
         s.textContent = "você";
@@ -599,9 +753,8 @@ function telaUsuarios(dados) {
   area.querySelectorAll("tbody tr").forEach((tr, i) => {
     const u = usuarios[i];
     if (!u) return;
-    const tdPapel = tr.children[2], tdStatus = tr.children[3];
-    tdPapel.innerHTML = `<span class="selo ${u.papel === "admin" ? "ac" : ""}">${u.papel}</span>`;
-    tdStatus.innerHTML = `<span class="selo ${u.ativo ? "ok" : "erro"}">${u.ativo ? "ativo" : "desativado"}</span>`;
+    tr.children[2].innerHTML = `<span class="selo ${u.papel === "admin" ? "ac" : ""}">${u.papel}</span>`;
+    tr.children[3].innerHTML = `<span class="selo ${u.ativo ? "ok" : "erro"}">${u.ativo ? "ativo" : "desativado"}</span>`;
     tr.children[0].classList.add("txt");
     tr.children[1].classList.add("txt");
   });
