@@ -6,6 +6,7 @@
 import { eventosDoEstado, montarCarga, parseCsvCadastro, parseXml, rubricasDoCadastro } from "./parser.js";
 
 const MODULOS = [
+  { id: "dashboard", icone: "◫", titulo: "Dashboard · Resumo 60 meses", desc: "Potencial, provado, cobertura e competências", rota: "/api/modulo?nome=dashboard" },
   { id: "importar", icone: "⇪", titulo: "Importar XML", desc: "Parser no navegador; só agregados vão ao banco", rota: null },
   { id: "rubricas", icone: "☰", titulo: "Cadastro S-1010", desc: "Rubricas, triagem e CRUD manual", rota: "/api/modulo?nome=rubricas" },
   { id: "conf5001", icone: "≡", titulo: "Conferência S-5001", desc: "Analítica × totalizador por CPF", rota: "/api/modulo?nome=conf5001" },
@@ -126,7 +127,7 @@ const ROTULOS = {
   fim_valid: "fimValid", descricao: "Descrição", nat_rubr: "natRubr",
   tp_rubr: "tpRubr", cod_inc_cp: "codIncCP", triagem: "Triagem",
   triagem_manual: "Manual", tipo: "Tipo", detalhe: "Detalhe",
-  resolvido: "Resolvido", criado_em: "Criado em",
+  resolvido: "Resolvido", criado_em: "Criado em", tipo:"Tipo", status:"Cobertura", analitica:"Base analítica", s5001:"Base S-5001", darf:"DARF", base_candidata:"Base candidata", potencial:"Potencial", provado_match:"Provado match", cpfs_match:"CPFs match", itens:"Itens", cpfs:"CPFs",
 };
 const rotulo = (c) => ROTULOS[c] || c.replaceAll("_", " ");
 const COLUNAS_TEXTO = new Set(["competencia", "cpf_mascarado", "descricao", "detalhe", "tipo", "cod_rubr", "triagem"]);
@@ -163,6 +164,7 @@ async function abrir(m) {
     const dados = await r.json().catch(() => ({}));
     if (r.status === 401) return mostrarLogin("Sessão expirada. Entre de novo.");
     if (!r.ok) throw new Error(dados.erro || r.status);
+    if (m.id === "dashboard") return telaDashboard(dados.dashboard);
     if (m.id === "rubricas") return telaRubricas(dados.linhas || []);
     if (m.id === "usuarios") return telaUsuarios(dados);
     corpo.replaceChildren(tabelaComBusca(dados.linhas || [], m.id));
@@ -760,4 +762,33 @@ function telaUsuarios(dados) {
   });
   frag.append(area);
   corpo.replaceChildren(frag);
+}
+
+// ---- Dashboard Resumo_60_meses (só popula ao clicar; sem CPF) ----
+function telaDashboard(d) {
+  if (!d) { corpo.innerHTML = `<div class="painel estado">Sem dados do dashboard.</div>`; return; }
+  const t = d.totais, j = d.janela;
+  const moeda = (v) => v == null ? "aguardando validação" : "R$ " + fmt(v);
+  const card = (rot, valor, nota, cls="") => `<article class="kpi ${cls}"><span>${rot}</span><strong>${valor}</strong><small>${nota}</small></article>`;
+  const max = Math.max(1, ...d.meses.map(x => Math.max(x.potencial || 0, x.provado_match || 0)));
+  const barras = d.meses.filter(x => x.tem_dados).map(x => `
+    <div class="barra-linha"><span>${x.competencia}</span>
+      <div class="barra-trilha"><i class="pot" style="width:${Math.max(1,(x.potencial||0)/max*100)}%"></i><i class="prov" style="width:${Math.max(1,(x.provado_match||0)/max*100)}%"></i></div>
+      <b>${x.potencial == null ? "—" : fmt(x.potencial)}</b></div>`).join("") || `<p class="mut">Sem competências carregadas.</p>`;
+  const cobertura = d.meses.map(x => `<i title="${x.competencia} · ${x.status}" class="${x.status === "CONFERIDO" ? "ok" : x.tem_dados ? "meio" : ""}"></i>`).join("");
+  corpo.innerHTML = `
+    ${d.migration_pendente ? `<div class="aviso">Migration 5 pendente: potencial ainda não calculado; os demais números vêm das views atuais.</div>` : ""}
+    <div class="kpis">
+      ${card("Crédito potencial", moeda(t.credito_potencial), "papel · base candidata × alíquota", "destaque")}
+      ${card("Provado CPFs_Match", moeda(t.credito_provado_match), `${t.cpfs_match} CPF(s) no match de 1%`, "ok")}
+      ${card("Crédito elegível", moeda(t.credito_elegivel), "validação jurídica + base excluível")}
+      ${card("Comprovado líquido", moeda(t.comprovado_liquido), "pagamento − crédito já utilizado")}
+      ${card("Honorário estimado", moeda(t.honorario_estimado), `${t.percentual_honorarios}% do comprovado líquido`)}
+      ${card("Cobertura", `${j.com_dados}/${j.meses}`, `${j.inicio} a ${j.fim} · ${j.conferidos} conferida(s)`)}
+    </div>
+    <section class="painel"><h3>Cobertura dos 60 meses</h3><p class="mut">Cada quadradinho é uma competência mensal; 13º fica separado na tabela.</p><div class="cobertura">${cobertura}</div></section>
+    <section class="painel"><h3>Potencial × provado por competência</h3><p class="mut"><span class="leg pot"></span> potencial &nbsp; <span class="leg prov"></span> provado no match</p>${barras}</section>
+    <section class="painel"><h3>Leitura honesta</h3>${d.ressalvas.map(x=>`<p class="mut">• ${x}</p>`).join("")}</section>`;
+  const linhas = [...d.meses, ...d.decimos].filter(x => x.tem_dados || x.tipo !== "MENSAL");
+  corpo.append(tabelaComBusca(linhas, "dashboard"));
 }
