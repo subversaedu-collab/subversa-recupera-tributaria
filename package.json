@@ -2,7 +2,7 @@
   "name": "subversa-recupera-tributaria",
   "private": true,
   "scripts": {
-    "test": "node tests/aceite.mjs && node tests/auth.mjs && node tests/importar.mjs && node tests/netlify.mjs && node tests/cloudflare.mjs"
+    "test": "node tests/aceite.mjs && node tests/auth.mjs && node tests/importar.mjs && node tests/netlify.mjs && node tests/cloudflare.mjs && node tests/worker.mjs"
   },
   "type": "module"
 }

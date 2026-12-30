@@ -1,6 +1,6 @@
 # Subverta Recupera Prev — Apurador de Verbas Indenizatórias
 
-Etapa 1: front JS responsivo por módulos/cards lazy (GitHub + Cloudflare Pages/Netlify) conversando
+Etapa 1: front JS responsivo por módulos/cards lazy (GitHub + Cloudflare Worker/Netlify) conversando
 com Supabase/PostgreSQL. XML bruto **não** vai para o Supabase: o parser roda no
 navegador e envia só agregados processados. CPF só como hash + máscara.
 A entrada é por **Supabase Auth email/senha** (a senha provisória única foi
@@ -10,9 +10,11 @@ assinado; nenhuma chave do Supabase vai para o navegador.
 ## Estrutura
 
 - `public/` — front estático (dashboard limpo, módulos que só populam ao clicar)
-- `lib/` — lógica serverless compartilhada; `functions/api/` expõe as rotas
-  `/api/*` no Cloudflare Pages, `netlify/functions/` no Netlify e a Vercel usa
-  `api/` direto. A chave do Supabase fica no servidor, nunca no navegador
+- `lib/` — lógica serverless compartilhada; `src/worker.js` expõe as rotas
+  `/api/*` no Cloudflare Worker (assets estáticos de `public/` via binding
+  `ASSETS`), `functions/api/` mantém as Pages Functions, `netlify/functions/`
+  o Netlify e a Vercel usa `api/` direto. A chave do Supabase fica no
+  servidor, nunca no navegador
 - `supabase/migrations/` — schema mínimo da etapa 1 com views
   `vw_conferencia_s5001`, `vw_conferencia_s5011` e `vw_cpfs_match`
 - `tests/` — teste de aceite contra os valores conferidos no Excel/DCTFWeb
@@ -38,29 +40,34 @@ assinado; nenhuma chave do Supabase vai para o navegador.
 2. Em Site configuration → Environment variables, configure as variáveis abaixo.
 3. Deploy. O front chama `/api/*`; as Netlify Functions falam com o Supabase.
 
-## Setup Cloudflare Pages (alternativa ao Netlify, sem créditos de deploy)
+## Setup Cloudflare Worker (alternativa ao Netlify, sem créditos de deploy)
 
-O repositório já traz `wrangler.toml` (output `public`, flag `nodejs_compat`
-para o HMAC do cookie) e as Pages Functions em `functions/api/`
-(login/logout/modulo/importar), reaproveitando `lib/`. As variáveis chegam
-às funções como bindings (`context.env`), nunca ao navegador.
+O fluxo novo de **Workers & Pages → Create → Connect to Git** cria um
+**Worker**, não um Pages clássico: o deploy command vem
+**`npx wrangler deploy`** e é esse mesmo que deve permanecer. O
+`wrangler.toml` já declara `name = "subversa-recupera-tributaria"`,
+`main = "src/worker.js"`, flag `nodejs_compat` (HMAC do cookie) e
+`[assets]` com `directory = "./public"` e `binding = "ASSETS"`:
+`/api/login`, `/api/logout`, `/api/modulo` e `/api/importar` rodam no
+Worker reaproveitando `lib/`; todo o resto é servido dos assets. As
+variáveis chegam como bindings (`env`), nunca ao navegador. As Pages
+Functions em `functions/api/` e o Netlify continuam mantidos em paralelo.
 
-1. Em dash.cloudflare.com, **Workers & Pages → Create → Pages → Connect to Git**
-   e autorize o GitHub.
+1. Em dash.cloudflare.com, **Workers & Pages → Create → Connect to Git** e
+   autorize o GitHub.
 2. Selecione o repositório `subversaedu-collab/subversa-recupera-tributaria`,
-   branch de produção `main`.
-3. Build settings: framework preset **None**, build command **vazio** (sem
-   build), build output directory **`public`**, root directory `/`.
-4. Em **Settings → Environment variables** do projeto Pages, crie para
-   **Production** (e Preview, se quiser testar): `SUPABASE_URL`,
-   `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` e `SESSION_SECRET`
-   (os mesmos valores do Netlify; marque como secret/encrypt onde houver a
-   opção). Nunca cole esses valores no chat nem no código.
-5. **Save and Deploy**. Ao terminar, abra `https://<projeto>.pages.dev/api/login`
+   branch de produção `main`, project name `subversa-recupera-tributaria`.
+3. Build command **vazio**; deploy command **`npx wrangler deploy`**
+   (não trocar para `wrangler pages deploy` nem apagar).
+4. Em **Settings → Variables and Secrets** do Worker, crie:
+   `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` e
+   `SESSION_SECRET` (os mesmos valores do Netlify; marque como secret onde
+   houver a opção). Nunca cole esses valores no chat nem no código.
+5. **Deploy**. Ao terminar, abra `https://<worker>.workers.dev/api/login`
    e confira `configurado: true` com os três booleanos `true` (só presença,
    nenhum valor). Depois entre na raiz com email/senha do Supabase Auth.
-6. Push na `main` redeploya automático, igual ao Netlify. Se trocar variável,
-   faça um novo deploy (Retry deployment) para as funções enxergarem.
+6. Push na `main` redeploya automático, igual ao Netlify. Se trocar
+   variável, faça um novo deploy para o Worker enxergar.
 
 ## Setup Vercel (alternativa)
 
