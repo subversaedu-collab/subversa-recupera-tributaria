@@ -67,7 +67,7 @@ async function conferirSessao() {
     const r = await fetch("/api/login");
     const dados = await r.json();
     if (dados.autenticado) return mostrarDashboard(dados.usuario);
-    mostrarLogin(dados.configurado ? "" : "Autenticação ainda não configurada no painel de deploy (SUPABASE_URL, SUPABASE_ANON_KEY e SESSION_SECRET).");
+    mostrarLogin(dados.configurado ? "" : "Autenticação ainda não configurada. Avise o administrador.");
   } catch {
     mostrarLogin("Não consegui falar com a API de login.");
   }
@@ -105,6 +105,15 @@ conferirSessao();
 const fmt = (v) => typeof v === "number"
   ? v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   : (v ?? "");
+// Quantidade/contagem não é moeda: inteiro agrupado, sem casa decimal.
+const fmtQuantidade = (v) => typeof v === "number"
+  ? Math.round(v).toLocaleString("en-US", { maximumFractionDigits: 0 })
+  : (v ?? "");
+const COLUNAS_QUANTIDADE = new Set([
+  "rubricas", "eventos_gravados", "ignorados", "alertas", "cpfs_match",
+  "itens", "cpfs", "ide_tab_rubr", "nat_rubr", "tp_rubr", "cod_inc_cp",
+]);
+const ehQuantidade = (c) => COLUNAS_QUANTIDADE.has(c) || c.startsWith("qtd_") || c.startsWith("quantidade");
 const fmtData = (v) => {
   if (!v) return "—";
   const d = new Date(v);
@@ -169,7 +178,7 @@ async function abrir(m) {
     if (m.id === "usuarios") return telaUsuarios(dados);
     corpo.replaceChildren(tabelaComBusca(dados.linhas || [], m.id));
   } catch (e) {
-    corpo.innerHTML = `<div class="painel"><p class="erro">Não populou: ${e.message}. Confira as variáveis do Supabase no painel de deploy.</p></div>`;
+    corpo.innerHTML = `<div class="painel"><p class="erro">Não populou: ${e.message}. Confira a configuração da Base.</p></div>`;
   }
 }
 
@@ -216,7 +225,7 @@ function tabela(linhas, opcoes = {}) {
       } else if (c.endsWith("_em") || c === "criado_em") {
         td.textContent = fmtData(v);
       } else {
-        td.textContent = fmt(v);
+        td.textContent = ehQuantidade(c) ? fmtQuantidade(v) : fmt(v);
       }
       tr.append(td);
     }
@@ -253,8 +262,8 @@ function tabelaComBusca(linhas, moduloId) {
     area.replaceChildren(tabela(exibidas, {
       vazio: linhas.length ? "Nada bate com o filtro." : "Sem registros ainda — importe os XMLs para popular.",
     }));
-    contagem.textContent = `${filtradas.length} registro(s)`
-      + (filtradas.length > exibidas.length ? ` · mostrando ${exibidas.length}, refine o filtro` : "");
+    contagem.textContent = `${fmtQuantidade(filtradas.length)} registro(s)`
+      + (filtradas.length > exibidas.length ? ` · mostrando ${fmtQuantidade(exibidas.length)}, refine o filtro` : "");
   };
   barra.querySelector(".busca").addEventListener("input", (ev) => {
     const q = ev.target.value.trim().toLowerCase();
@@ -354,7 +363,7 @@ function telaImportar() {
           <input id="imp-arquivos" type="file" multiple accept=".xml,.json,.csv"></label>
       </div>
       <div class="form-acoes">
-        <button id="imp-enviar" type="button" class="btn btn-primario">Processar e carregar no Supabase</button>
+        <button id="imp-enviar" type="button" class="btn btn-primario">Processar e enviar para Base</button>
         <span id="imp-status" role="status"></span>
       </div>
       <progress id="imp-progresso" value="0" max="100" hidden></progress>
@@ -373,12 +382,12 @@ function telaImportar() {
       const carga = await processarArquivos(arquivos, (feito, total) => {
         progresso.hidden = false;
         progresso.value = total ? Math.round((feito / total) * 100) : 0;
-        status.textContent = `Processando no navegador… ${feito}/${total} arquivo(s)`;
+        status.textContent = `Processando no navegador… ${fmtQuantidade(feito)}/${fmtQuantidade(total)} arquivo(s)`;
       });
-      status.textContent = `Enviando agregados: ${carga.rubricas.length} rubrica(s), ${carga.eventos.length} evento(s)…`;
+      status.textContent = `Enviando para Base: ${fmtQuantidade(carga.rubricas.length)} rubrica(s), ${fmtQuantidade(carga.eventos.length)} evento(s)…`;
       const resultado = await enviarCarga(carga, (feito, total) => {
         progresso.value = total ? Math.round((feito / total) * 100) : 100;
-        status.textContent = `Carregando no Supabase… ${feito}/${total} evento(s)`;
+        status.textContent = `Enviando para Base… ${fmtQuantidade(feito)}/${fmtQuantidade(total)} evento(s)`;
       });
       progresso.value = 100;
       status.innerHTML = `<span class="ok">Carga concluída.</span> Abra Conferência S-5001/S-5011 e CPFs_Match para conferir.`;
@@ -573,8 +582,8 @@ function telaRubricas(linhas) {
         }, true),
       ],
     }));
-    contagem.textContent = `${filtradas.length} rubrica(s)`
-      + (filtradas.length > exibidas.length ? ` · mostrando ${exibidas.length}, refine a busca` : "");
+    contagem.textContent = `${fmtQuantidade(filtradas.length)} rubrica(s)`
+      + (filtradas.length > exibidas.length ? ` · mostrando ${fmtQuantidade(exibidas.length)}, refine a busca` : "");
   };
   barra.querySelector(".busca").addEventListener("input", (ev) => {
     const q = ev.target.value.trim().toLowerCase();
@@ -694,7 +703,7 @@ function telaUsuarios(dados) {
   barra.className = "tabela-barra";
   const contagem = document.createElement("span");
   contagem.className = "contagem";
-  contagem.textContent = `${usuarios.length} usuário(s)`;
+  contagem.textContent = `${fmtQuantidade(usuarios.length)} usuário(s)`;
   barra.append(
     botaoIncluir("Incluir usuário", () => {
       modoIncluir();
@@ -737,7 +746,7 @@ function telaUsuarios(dados) {
       ];
       if (!u.voce) {
         botoes.push(botaoIcone("excluir", `Excluir usuário ${u.email}`, async () => {
-          if (!confirm(`Excluir DEFINITIVAMENTE o usuário ${u.email}?\n\nIsso apaga o login no Supabase e não tem volta. Para só bloquear o acesso, use Desativar.`)) return;
+          if (!confirm(`Excluir DEFINITIVAMENTE o usuário ${u.email}?\n\nIsso apaga o login na Base e não tem volta. Para só bloquear o acesso, use Desativar.`)) return;
           try {
             await usuariosPost({ acao: "excluir", id: u.id });
             abrir(MODULOS.find((m) => m.id === "usuarios"));
@@ -793,11 +802,11 @@ function telaDashboard(d) {
     ${d.migration_pendente ? `<div class="aviso">Migration 5 pendente: potencial ainda não calculado; os demais números vêm das views atuais.</div>` : ""}
     <div class="kpis">
       ${card("Crédito potencial", moeda(t.credito_potencial), "papel · base candidata × alíquota", "destaque")}
-      ${card("Provado CPFs_Match", moeda(t.credito_provado_match), `${t.cpfs_match} CPF(s) no match de 1%`, "ok")}
+      ${card("Provado CPFs_Match", moeda(t.credito_provado_match), `${fmtQuantidade(t.cpfs_match)} CPF(s) no match de 1%`, "ok")}
       ${card("Crédito elegível", moeda(t.credito_elegivel), "validação jurídica + base excluível")}
       ${card("Comprovado líquido", moeda(t.comprovado_liquido), "pagamento − crédito já utilizado")}
-      ${card("Honorário estimado", moeda(t.honorario_estimado), `${t.percentual_honorarios}% do comprovado líquido`)}
-      ${card("Cobertura", `${j.com_dados}/${j.meses}`, `${j.inicio} a ${j.fim} · ${j.conferidos} conferida(s)`)}
+      ${card("Honorário estimado", moeda(t.honorario_estimado), `${fmtQuantidade(t.percentual_honorarios)}% do comprovado líquido`)}
+      ${card("Cobertura", `${fmtQuantidade(j.com_dados)}/${fmtQuantidade(j.meses)}`, `${j.inicio} a ${j.fim} · ${fmtQuantidade(j.conferidos)} conferida(s)`)}
     </div>
     <section class="painel"><h3>Cobertura dos 60 meses</h3><p class="mut">Cada quadradinho é uma competência mensal; 13º fica separado na tabela.</p><div class="cobertura">${cobertura}</div></section>
     <section class="painel"><h3>Potencial × provado por competência</h3><p class="mut"><span class="leg pot"></span> potencial &nbsp; <span class="leg prov"></span> provado no match</p>${barras}</section>
