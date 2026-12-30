@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Apurador — Recupera Prev</title>
+<title>Subverta | Apurador de Verbas Indenizatórias</title>
 <script>
 // Tema antes da pintura (sem piscar): escolha salva > preferência do sistema.
 (function () {
@@ -24,7 +24,7 @@
     <div class="marca">
       <span class="marca-icone" aria-hidden="true">§</span>
       <div>
-        <h1>Apurador de Verbas Indenizatórias</h1>
+        <h1>Subverta | Apurador de Verbas Indenizatórias</h1>
         <p>Recuperação previdenciária · eSocial × DCTFWeb</p>
       </div>
     </div>
@@ -43,12 +43,16 @@
   <form id="login-form" class="login-card">
     <span class="marca-icone grande" aria-hidden="true">§</span>
     <h2>Entrar</h2>
+    <p class="login-titulo">Subverta | Apurador de Verbas Indenizatórias</p>
     <p class="mut">Use o email e a senha cadastrados na Base.</p>
     <label>Email
       <input id="login-email" type="email" autocomplete="username" required placeholder="voce@empresa.com.br">
     </label>
     <label>Senha
-      <input id="login-senha" type="password" autocomplete="current-password" required placeholder="••••••••">
+      <span class="campo-senha">
+        <input id="login-senha" type="password" autocomplete="current-password" required placeholder="••••••••">
+        <button id="login-olho" type="button" class="btn-olho" aria-label="Mostrar senha" aria-pressed="false" title="Mostrar senha"></button>
+      </span>
     </label>
     <button type="submit" class="btn btn-primario btn-bloco">Entrar</button>
     <p id="login-erro" class="erro" role="alert"></p>

@@ -4,6 +4,7 @@
 // rotas /api/* com cookie HttpOnly de sessão. Tema claro/escuro com toggle
 // persistente em localStorage (o <head> aplica antes da pintura).
 import { dividirEventosImportacao, eventosDoEstado, montarCarga, parseCsvCadastro, parseXml, rubricasDoCadastro } from "./parser.js";
+import { baixarArquivo, gerarCsv, gerarXlsx } from "./exportar.js";
 
 const MODULOS = [
   { id: "dashboard", icone: "◫", titulo: "Dashboard · Resumo 60 meses", desc: "Potencial, provado, cobertura e competências", rota: "/api/modulo?nome=dashboard" },
@@ -99,6 +100,23 @@ sair.addEventListener("click", async () => {
   mostrarLogin();
 });
 
+// Olho da senha (padrão login): mostrar/ocultar sem enviar nada.
+const olhoSenha = document.querySelector("#login-olho");
+const campoSenha = document.querySelector("#login-senha");
+function pintarOlhoSenha() {
+  const visivel = campoSenha.type === "text";
+  olhoSenha.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>${visivel ? '<path d="m4 4 16 16"/>' : ""}</svg>`;
+  olhoSenha.setAttribute("aria-pressed", String(visivel));
+  olhoSenha.setAttribute("aria-label", visivel ? "Ocultar senha" : "Mostrar senha");
+  olhoSenha.title = visivel ? "Ocultar senha" : "Mostrar senha";
+}
+olhoSenha.addEventListener("click", () => {
+  campoSenha.type = campoSenha.type === "password" ? "text" : "password";
+  pintarOlhoSenha();
+  campoSenha.focus();
+});
+pintarOlhoSenha();
+
 conferirSessao();
 
 // ---- formatação ----
@@ -136,7 +154,7 @@ const ROTULOS = {
   fim_valid: "fimValid", descricao: "Descrição", nat_rubr: "natRubr",
   tp_rubr: "tpRubr", cod_inc_cp: "codIncCP", triagem: "Triagem",
   triagem_manual: "Manual", tipo: "Tipo", detalhe: "Detalhe",
-  resolvido: "Resolvido", criado_em: "Criado em", tipo:"Tipo", status:"Cobertura", analitica:"Base analítica", s5001:"Base S-5001", darf:"DARF", base_candidata:"Base candidata", potencial:"Potencial", provado_match:"Provado match", cpfs_match:"CPFs match", itens:"Itens", cpfs:"CPFs",
+  resolvido: "Resolvido", criado_em: "Criado em", tipo:"Tipo", status:"Cobertura", analitica:"Base analítica", s5001:"Base S-5001", darf:"DARF", base_candidata:"Base candidata", potencial:"Potencial", provado_match:"Provado match", cpfs_match:"CPFs match", itens:"Itens", cpfs:"CPFs", tp_valor:"tpValor", valor:"Valor", valor_tributado:"Valor tributado",
 };
 const rotulo = (c) => ROTULOS[c] || c.replaceAll("_", " ");
 const COLUNAS_TEXTO = new Set(["competencia", "cpf_mascarado", "descricao", "detalhe", "tipo", "cod_rubr", "triagem"]);
@@ -176,10 +194,71 @@ async function abrir(m) {
     if (m.id === "dashboard") return telaDashboard(dados.dashboard);
     if (m.id === "rubricas") return telaRubricas(dados.linhas || []);
     if (m.id === "usuarios") return telaUsuarios(dados);
-    corpo.replaceChildren(tabelaComBusca(dados.linhas || [], m.id));
+    const clicavel = ["conf5001", "match", "conf5011"].includes(m.id);
+    corpo.replaceChildren(tabelaComBusca(dados.linhas || [], m.id, {
+      aoClicarLinha: clicavel ? (linha) => abrirDetalhe(m.id, linha) : null,
+    }));
   } catch (e) {
     corpo.innerHTML = `<div class="painel"><p class="erro">Não populou: ${e.message}. Confira a configuração da Base.</p></div>`;
   }
+}
+
+// ---- totais e exportação das grades ----
+// Soma só coluna de valor/quantidade: código, alíquota e FAP não somam.
+const COLUNAS_SEM_TOTAL = new Set([
+  "ide_tab_rubr", "nat_rubr", "tp_rubr", "cod_inc_cp", "tp_valor",
+  "aliq_rat", "fap", "aliquota_efetiva_real", "percentual_honorarios",
+]);
+const somavel = (c) => !COLUNAS_SEM_TOTAL.has(c) && !COLUNAS_TEXTO.has(c);
+function totaisDasLinhas(linhas, cols) {
+  const totais = {};
+  for (const c of cols) {
+    if (!somavel(c)) continue;
+    const valores = linhas.map((l) => l[c]).filter((v) => typeof v === "number" && Number.isFinite(v));
+    if (valores.length) totais[c] = Math.round(valores.reduce((a, b) => a + b, 0) * 100) / 100;
+  }
+  return totais;
+}
+function linhaTotal(linhas, cols, rotuloTotal = "TOTAL (filtro)") {
+  const totais = totaisDasLinhas(linhas, cols);
+  if (!Object.keys(totais).length) return null;
+  const linha = {};
+  cols.forEach((c, i) => { linha[c] = i === 0 ? rotuloTotal : (totais[c] ?? null); });
+  return linha;
+}
+function botoesExportar(nomeArquivo, obter) {
+  const grupo = document.createElement("span");
+  grupo.className = "exportar-grupo";
+  const fazer = (formato) => () => {
+    const { colunas, linhas, aba } = obter();
+    if (!linhas.length) return;
+    if (formato === "csv") {
+      baixarArquivo(`${nomeArquivo}.csv`, gerarCsv(colunas, linhas, rotulo), "text/csv;charset=utf-8");
+    } else {
+      baixarArquivo(`${nomeArquivo}.xlsx`,
+        new Blob([gerarXlsx(colunas, linhas, { rotulo, aba: aba || nomeArquivo })],
+          { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+    }
+  };
+  grupo.append(
+    botaoMini("Exportar CSV", "btn-fantasma", fazer("csv")),
+    botaoMini("Exportar XLSX", "btn-fantasma", fazer("xlsx")),
+  );
+  return grupo;
+}
+function botaoOlhoCpf(mostrar, aoAlternar) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "btn btn-mini btn-fantasma btn-olho-cpf";
+  const pintar = () => {
+    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>${mostrar ? "" : '<path d="m4 4 16 16"/>'}</svg>`;
+    b.append(document.createTextNode(mostrar ? "Ocultar CPF" : "Mostrar CPF"));
+    b.setAttribute("aria-pressed", String(mostrar));
+    b.title = mostrar ? "Ocultar CPF mascarado" : "Mostrar CPF mascarado";
+  };
+  pintar();
+  b.addEventListener("click", () => { mostrar = !mostrar; pintar(); aoAlternar(mostrar); });
+  return b;
 }
 
 // ---- tabela legível com busca (desktop e mobile, rolagem com cabeçalho fixo) ----
@@ -222,6 +301,9 @@ function tabela(linhas, opcoes = {}) {
         s.className = "selo " + (v ? "ac" : "");
         s.textContent = v ? "sim" : "não";
         td.append(s);
+      } else if (c === "cpf_mascarado" && opcoes.mostrarCpf === false) {
+        td.textContent = "•••.•••.•••-••";
+        td.classList.add("cpf-oculto");
       } else if (c.endsWith("_em") || c === "criado_em") {
         td.textContent = fmtData(v);
       } else {
@@ -238,9 +320,37 @@ function tabela(linhas, opcoes = {}) {
       td.append(div);
       tr.append(td);
     }
+    if (opcoes.aoClicarLinha) {
+      tr.classList.add("linha-clicavel");
+      tr.tabIndex = 0;
+      tr.title = "Clique para ver os registros que compõem o total";
+      tr.addEventListener("click", (ev) => {
+        if (ev.target.closest("button,a,input,select")) return;
+        opcoes.aoClicarLinha(linha);
+      });
+      tr.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); opcoes.aoClicarLinha(linha); }
+      });
+    }
     tb.append(tr);
   }
   t.append(thead, tb);
+  if (opcoes.totais) {
+    const total = linhaTotal(opcoes.totais.linhas, cols, opcoes.totais.rotulo);
+    if (total) {
+      const tfoot = document.createElement("tfoot");
+      const tr = document.createElement("tr");
+      cols.forEach((c, i) => {
+        const td = document.createElement("td");
+        if (i === 0) td.textContent = total[c];
+        else if (total[c] != null) td.textContent = ehQuantidade(c) ? fmtQuantidade(total[c]) : fmt(total[c]);
+        tr.append(td);
+      });
+      if (opcoes.acoes) tr.append(document.createElement("td"));
+      tfoot.append(tr);
+      t.append(tfoot);
+    }
+  }
   wrap.append(t);
   const dica = document.createElement("p");
   dica.className = "rolagem-dica";
@@ -249,7 +359,7 @@ function tabela(linhas, opcoes = {}) {
   return frag;
 }
 
-function tabelaComBusca(linhas, moduloId) {
+function tabelaComBusca(linhas, moduloId, opcoes = {}) {
   const frag = document.createDocumentFragment();
   const barra = document.createElement("div");
   barra.className = "tabela-barra";
@@ -257,14 +367,37 @@ function tabelaComBusca(linhas, moduloId) {
     <span class="contagem" role="status"></span>`;
   const area = document.createElement("div");
   const contagem = barra.querySelector(".contagem");
+  const cols = opcoes.colunas || (linhas.length ? Object.keys(linhas[0]).filter((c) => !c.startsWith("_")) : []);
+  const temCpf = cols.includes("cpf_mascarado");
+  let mostrarCpf = false; // CPF mascarado nasce oculto; olho mostra
+  let filtradasAtuais = linhas;
+  const linhasExportacao = () => {
+    const total = linhaTotal(filtradasAtuais, cols);
+    const dados = filtradasAtuais.map((l) => {
+      const copia = {};
+      for (const c of cols) copia[c] = c === "cpf_mascarado" && !mostrarCpf ? "•••.•••.•••-••" : l[c];
+      return copia;
+    });
+    return total ? [...dados, total] : dados;
+  };
   const desenhar = (filtradas) => {
+    filtradasAtuais = filtradas;
     const exibidas = filtradas.slice(0, 300);
     area.replaceChildren(tabela(exibidas, {
+      colunas: cols.length ? cols : undefined,
+      mostrarCpf,
+      aoClicarLinha: opcoes.aoClicarLinha,
+      totais: { linhas: filtradas, rotulo: "TOTAL (filtro)" },
       vazio: linhas.length ? "Nada bate com o filtro." : "Sem registros ainda — importe os XMLs para popular.",
     }));
     contagem.textContent = `${fmtQuantidade(filtradas.length)} registro(s)`
-      + (filtradas.length > exibidas.length ? ` · mostrando ${fmtQuantidade(exibidas.length)}, refine o filtro` : "");
+      + (filtradas.length > exibidas.length ? ` · mostrando ${fmtQuantidade(exibidas.length)}, refine o filtro` : "")
+      + (opcoes.aoClicarLinha ? " · clique numa linha para abrir a composição" : "");
   };
+  if (temCpf) barra.append(botaoOlhoCpf(mostrarCpf, (v) => { mostrarCpf = v; desenhar(filtradasAtuais); }));
+  barra.append(botoesExportar(moduloId || "apurador", () => ({
+    colunas: cols, linhas: linhasExportacao(), aba: moduloId || "Dados",
+  })));
   barra.querySelector(".busca").addEventListener("input", (ev) => {
     const q = ev.target.value.trim().toLowerCase();
     desenhar(q ? linhas.filter((l) => Object.values(l).join(" ").toLowerCase().includes(q)) : linhas);
@@ -272,6 +405,63 @@ function tabelaComBusca(linhas, moduloId) {
   desenhar(linhas);
   frag.append(barra, area);
   return frag;
+}
+
+// Popup analítico: composição do total da linha (tabela dinâmica do Excel).
+async function abrirDetalhe(origem, linha) {
+  document.querySelector("dialog.consulta")?.remove();
+  const dlg = document.createElement("dialog");
+  dlg.className = "consulta detalhe";
+  const cabeca = document.createElement("div");
+  cabeca.className = "consulta-cabeca";
+  const h = document.createElement("h3");
+  h.textContent = `Composição · ${linha.competencia || ""}${linha.cpf_mascarado ? " · " + linha.cpf_mascarado : ""}`;
+  const fechar = botaoMini("Fechar", "btn-fantasma", () => dlg.close());
+  cabeca.append(h, fechar);
+  const corpoDlg = document.createElement("div");
+  corpoDlg.className = "consulta-corpo";
+  corpoDlg.innerHTML = `<div class="estado"><div class="girando"></div>Buscando registros que compõem o total…</div>`;
+  dlg.append(cabeca, corpoDlg);
+  dlg.addEventListener("click", (ev) => { if (ev.target === dlg) dlg.close(); });
+  document.body.append(dlg);
+  dlg.showModal();
+  fechar.focus();
+  try {
+    const params = new URLSearchParams({ nome: "detalhe", origem, competencia: linha.competencia || "" });
+    if (linha.cpf_mascarado) params.set("cpf", linha.cpf_mascarado);
+    const r = await fetch(`/api/modulo?${params}`);
+    const dados = await r.json().catch(() => ({}));
+    if (r.status === 401) { dlg.close(); return mostrarLogin("Sessão expirada. Entre de novo."); }
+    if (!r.ok) throw new Error(dados.erro || r.status);
+    const d = dados.detalhe;
+    corpoDlg.replaceChildren();
+    const resumo = document.createElement("p");
+    resumo.className = "mut";
+    resumo.textContent = `${fmtQuantidade(d.totais.itens)} item(ns) de movimento · valor verba ${fmt(d.totais.valor_verba)}`
+      + ` · valor tributado ${fmt(d.totais.valor_tributado)} · base S-5001 (tpValor 11–14) ${fmt(d.totais.base_s5001_11_14)}`;
+    corpoDlg.append(resumo);
+    const secao = (tituloSecao, linhasSecao, colunas) => {
+      const h4 = document.createElement("h4");
+      h4.textContent = tituloSecao;
+      corpoDlg.append(h4, tabela(linhasSecao, {
+        colunas, vazio: "Sem registros nesta parte.",
+        totais: { linhas: linhasSecao, rotulo: "TOTAL" },
+      }));
+    };
+    secao("Itens de movimento por rubrica", d.itens,
+      ["cod_rubr", "descricao", "cod_inc_cp", "itens", "valor_verba", "valor_tributado"]);
+    secao("Bases S-5001 por tpValor", d.bases_s5001, ["tp_valor", "itens", "valor"]);
+    if (d.fechamento_s5011) {
+      secao("Fechamento S-5011 da competência", [d.fechamento_s5011],
+        Object.keys(d.fechamento_s5011).filter((c) => c !== "competencia"));
+    }
+    const nota = document.createElement("p");
+    nota.className = "mut";
+    nota.textContent = "Agregados por rubrica/tpValor, como o detalhe da tabela dinâmica. CPF completo nunca sai da Base.";
+    corpoDlg.append(nota);
+  } catch (e) {
+    corpoDlg.innerHTML = `<p class="erro">Não abriu a composição: ${e.message}</p>`;
+  }
 }
 
 function botaoMini(texto, classe, aoClicar) {
@@ -546,7 +736,12 @@ function telaRubricas(linhas) {
   const contagem = barra.querySelector(".contagem");
   const colunas = ["ide_tab_rubr", "cod_rubr", "ini_valid", "fim_valid", "descricao",
     "nat_rubr", "tp_rubr", "cod_inc_cp", "triagem", "triagem_manual"];
+  let filtradasAtuais = linhas;
+  barra.append(botoesExportar("rubricas-s1010", () => ({
+    colunas, linhas: filtradasAtuais, aba: "Rubricas S-1010",
+  })));
   const desenhar = (filtradas) => {
+    filtradasAtuais = filtradas;
     const exibidas = filtradas.slice(0, 300);
     area.replaceChildren(tabela(exibidas, {
       colunas,
@@ -705,6 +900,15 @@ function telaUsuarios(dados) {
   contagem.className = "contagem";
   contagem.textContent = `${fmtQuantidade(usuarios.length)} usuário(s)`;
   barra.append(
+    botoesExportar("usuarios-login", () => ({
+      colunas: ["usuario", "email", "papel", "status", "ultimo_login", "criado_em"],
+      linhas: usuarios.map((u) => ({
+        usuario: u.nome || "", email: u.email || "", papel: u.papel,
+        status: u.ativo ? "ativo" : "desativado",
+        ultimo_login: u.ultimo_login || "", criado_em: u.criado_em || "",
+      })),
+      aba: "Usuários",
+    })),
     botaoIncluir("Incluir usuário", () => {
       modoIncluir();
       painel.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -812,5 +1016,7 @@ function telaDashboard(d) {
     <section class="painel"><h3>Potencial × provado por competência</h3><p class="mut"><span class="leg pot"></span> potencial &nbsp; <span class="leg prov"></span> provado no match</p>${barras}</section>
     <section class="painel"><h3>Leitura honesta</h3>${d.ressalvas.map(x=>`<p class="mut">• ${x}</p>`).join("")}</section>`;
   const linhas = [...d.meses, ...d.decimos].filter(x => x.tem_dados || x.tipo !== "MENSAL");
-  corpo.append(tabelaComBusca(linhas, "dashboard"));
+  corpo.append(tabelaComBusca(linhas, "dashboard", {
+    aoClicarLinha: (linha) => abrirDetalhe("dashboard", linha),
+  }));
 }

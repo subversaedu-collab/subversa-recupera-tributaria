@@ -1,0 +1,85 @@
+// Popup analítico + exportação: composição agregada sem CPF completo/hash,
+// CSV pt-BR e XLSX OOXML válido (zip store) gerados sem biblioteca.
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+process.env.SUPABASE_URL = "https://exemplo.supabase.co";
+process.env.SUPABASE_ANON_KEY = "anon-de-teste-local";
+process.env.SESSION_SECRET = "segredo-de-teste-local-detalhe";
+process.env.SUPABASE_SERVICE_ROLE_KEY = "service-de-teste-local";
+
+const chamadas = [];
+globalThis.fetch = async (url) => {
+  chamadas.push(url);
+  const responder = (dados) => ({ ok: true, status: 200, text: async () => JSON.stringify(dados), json: async () => dados });
+  if (url.includes("itens_movimento")) return responder([
+    { ide_tab_rubr: "1", cod_rubr: "1000", rubrica_ide_tab: "1", rubrica_cod: "1000", rubrica_ini_valid: "2024-01", cod_inc_cp: "11", valor_verba: 100.10, valor_tributado: 100.10 },
+    { ide_tab_rubr: "1", cod_rubr: "1000", rubrica_ide_tab: "1", rubrica_cod: "1000", rubrica_ini_valid: "2024-01", cod_inc_cp: "11", valor_verba: 50.20, valor_tributado: 50.20 },
+    { ide_tab_rubr: "1", cod_rubr: "2000", rubrica_ide_tab: "1", rubrica_cod: "2000", rubrica_ini_valid: "2024-01", cod_inc_cp: "21", valor_verba: 30, valor_tributado: 30 },
+  ]);
+  if (url.includes("bases_s5001_tpvalor")) return responder([
+    { tp_valor: 11, valor: 150.30 }, { tp_valor: 21, valor: 16.53 },
+  ]);
+  if (url.includes("rubricas_s1010")) return responder([
+    { ide_tab_rubr: "1", cod_rubr: "1000", ini_valid: "2024-01", descricao: "Salário base" },
+    { ide_tab_rubr: "1", cod_rubr: "2000", ini_valid: "2024-01", descricao: "Salário-maternidade" },
+  ]);
+  return responder([]);
+};
+
+const { moduloHandler } = await import("../lib/modulo.js");
+const { criarTokenSessao, COOKIE_SESSAO } = await import("../lib/auth.js");
+const cookie = `${COOKIE_SESSAO}=${encodeURIComponent(criarTokenSessao({ id: "edu-1", email: "eduardo@exemplo.com" }).token)}`;
+const mockRes = () => ({ statusCode: null, corpo: null,
+  status(c) { this.statusCode = c; return this; }, json(d) { this.corpo = d; return this; }, setHeader() {} });
+
+// Sem sessão não abre composição.
+let res = mockRes();
+await moduloHandler({ method: "GET", headers: {}, query: { nome: "detalhe", origem: "conf5001", competencia: "2026-06", cpf: "***.123.456-**" } }, res);
+assert.equal(res.statusCode, 401);
+
+res = mockRes();
+await moduloHandler({ method: "GET", headers: { cookie },
+  query: { nome: "detalhe", origem: "conf5001", competencia: "2026-06", cpf: "***.123.456-**" } }, res);
+assert.equal(res.statusCode, 200);
+const d = res.corpo.detalhe;
+assert.equal(d.itens.length, 2);
+assert.equal(d.itens[0].descricao, "Salário base");
+assert.equal(d.itens[0].itens, 2);
+assert.equal(d.totais.valor_verba, 180.30);
+assert.equal(d.totais.base_s5001_11_14, 150.30);
+assert.ok(!JSON.stringify(d).includes("cpf_hash"));
+assert.ok(chamadas.some((u) => u.includes("cpf_mascarado=eq.")));
+
+// Origem/competência inválidas.
+res = mockRes();
+await moduloHandler({ method: "GET", headers: { cookie }, query: { nome: "detalhe", origem: "x", competencia: "2026-06" } }, res);
+assert.equal(res.statusCode, 400);
+
+// Exportação.
+const { gerarCsv, gerarXlsx } = await import("../public/exportar.js");
+const cols = ["competencia", "cpf_mascarado", "valor_verba"];
+const linhas = [{ competencia: "2026-06", cpf_mascarado: "***.123.456-**", valor_verba: 1384245.92 }];
+const csv = gerarCsv(cols, linhas, (c) => c.toUpperCase());
+assert.match(csv, /COMPETENCIA;CPF_MASCARADO;VALOR_VERBA/);
+assert.match(csv, /1384245,92/);
+const xlsx = gerarXlsx(cols, linhas, { aba: "Conferência S-5001" });
+assert.equal(xlsx[0], 0x50); assert.equal(xlsx[1], 0x4b); // PK zip
+const textoZip = new TextDecoder().decode(xlsx);
+assert.match(textoZip, /xl\/worksheets\/sheet1\.xml/);
+assert.match(textoZip, /1384245\.92/);
+assert.match(textoZip, /Conferência S-5001/);
+
+// Front: olho senha/CPF, títulos, totais e clique analítico presentes.
+const [html, app] = await Promise.all([
+  readFile(new URL("../public/index.html", import.meta.url), "utf8"),
+  readFile(new URL("../public/app.js", import.meta.url), "utf8"),
+]);
+assert.match(html, /<title>Subverta \| Apurador de Verbas Indenizatórias<\/title>/);
+assert.match(html, /id="login-olho"/);
+assert.match(app, /Mostrar CPF/);
+assert.match(app, /TOTAL \(filtro\)/);
+assert.match(app, /abrirDetalhe/);
+assert.match(app, /Exportar XLSX/);
+
+console.log("detalhe/exportar ok: composição agregada, CSV e XLSX sem biblioteca");

@@ -268,3 +268,30 @@ dialog.consulta::backdrop{background:rgba(5,15,11,.55); backdrop-filter:blur(2px
 .barra-trilha i{position:absolute;left:0;top:0;height:100%;border-radius:99px}.barra-trilha .pot{background:color-mix(in srgb,var(--ac) 45%,transparent)}
 .barra-trilha .prov{background:var(--ac);height:7px;top:11px}.leg{display:inline-block;width:12px;height:12px;border-radius:3px}.leg.pot{background:color-mix(in srgb,var(--ac) 45%,transparent)}.leg.prov{background:var(--ac)}
 @media(max-width:720px){.cobertura{grid-template-columns:repeat(12,1fr)}.barra-linha{grid-template-columns:64px 1fr 88px;gap:8px;font-size:.85rem}}
+
+/* ---------- olho senha/CPF, totais, exportação, popup analítico ---------- */
+.login-titulo{margin:0;text-align:center;font-weight:700;color:var(--ac)}
+.campo-senha{position:relative;display:block}
+.campo-senha input{padding-right:48px}
+.btn-olho{
+  position:absolute;right:6px;top:50%;transform:translateY(-50%);
+  width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:9px;
+  background:transparent;color:var(--mut);cursor:pointer;
+}
+.btn-olho:hover{color:var(--ac);background:var(--ac-suave)}
+.btn-olho:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.btn-olho svg,.btn-olho-cpf svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.btn-olho-cpf{display:inline-flex;align-items:center;gap:7px}
+.exportar-grupo{display:inline-flex;gap:8px;flex-wrap:wrap}
+tfoot td{
+  position:sticky;bottom:0;background:var(--ac-suave);color:var(--tx);
+  font-weight:800;border-top:2px solid var(--ac);padding:11px 12px;
+  white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums;
+}
+tfoot td:first-child{text-align:left}
+tbody tr.linha-clicavel{cursor:pointer}
+tbody tr.linha-clicavel:focus-visible{outline:2px solid var(--ac);outline-offset:-2px}
+.cpf-oculto{color:var(--mut);letter-spacing:.04em}
+dialog.consulta.detalhe{width:min(920px,calc(100vw - 28px));max-height:calc(100vh - 36px);overflow:auto}
+dialog.consulta.detalhe h4{margin:18px 0 8px}
+dialog.consulta.detalhe .wrap{max-height:42vh}
