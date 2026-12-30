@@ -4,7 +4,7 @@
 # public/ pelo binding ASSETS. nodejs_compat porque lib/auth.js usa
 # node:crypto/Buffer (HMAC do cookie). As Pages Functions em functions/
 # e o Netlify continuam funcionando em paralelo.
-name = "subversa-recupera-tributaria"
+name = "subversa-recuperacao-tributaria"
 main = "src/worker.js"
 compatibility_date = "2024-09-23"
 compatibility_flags = ["nodejs_compat"]

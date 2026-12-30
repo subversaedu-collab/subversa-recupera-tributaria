@@ -45,7 +45,9 @@ assinado; nenhuma chave do Supabase vai para o navegador.
 O fluxo novo de **Workers & Pages → Create → Connect to Git** cria um
 **Worker**, não um Pages clássico: o deploy command vem
 **`npx wrangler deploy`** e é esse mesmo que deve permanecer. O
-`wrangler.toml` já declara `name = "subversa-recupera-tributaria"`,
+`wrangler.toml` já declara `name = "subversa-recuperacao-tributaria"`
+(o Worker novo, onde as variáveis já estão cadastradas; o anterior
+`subversa-recupera-tributaria` fica para trás),
 `main = "src/worker.js"`, flag `nodejs_compat` (HMAC do cookie) e
 `[assets]` com `directory = "./public"` e `binding = "ASSETS"`:
 `/api/login`, `/api/logout`, `/api/modulo` e `/api/importar` rodam no
@@ -55,15 +57,17 @@ Functions em `functions/api/` e o Netlify continuam mantidos em paralelo.
 
 1. Em dash.cloudflare.com, **Workers & Pages → Create → Connect to Git** e
    autorize o GitHub.
-2. Selecione o repositório `subversaedu-collab/subversa-recupera-tributaria`,
-   branch de produção `main`, project name `subversa-recupera-tributaria`.
+2. Selecione o repositório `subversaedu-collab/subversa-recupera-tributaria`
+   (o repositório mantém esse nome), branch de produção `main`,
+   project name `subversa-recuperacao-tributaria`.
 3. Build command **vazio**; deploy command **`npx wrangler deploy`**
    (não trocar para `wrangler pages deploy` nem apagar).
 4. Em **Settings → Variables and Secrets** do Worker, crie:
    `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` e
    `SESSION_SECRET` (os mesmos valores do Netlify; marque como secret onde
    houver a opção). Nunca cole esses valores no chat nem no código.
-5. **Deploy**. Ao terminar, abra `https://<worker>.workers.dev/api/login`
+5. **Deploy**. Ao terminar, abra
+   `https://subversa-recuperacao-tributaria.subversaedu.workers.dev/api/login`
    e confira `configurado: true` com os três booleanos `true` (só presença,
    nenhum valor). Depois entre na raiz com email/senha do Supabase Auth.
 6. Push na `main` redeploya automático, igual ao Netlify. Se trocar
