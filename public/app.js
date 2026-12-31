@@ -382,7 +382,7 @@ function tabela(linhas, opcoes = {}) {
   const cols = opcoes.colunas || Object.keys(linhas[0]);
   const frag = document.createDocumentFragment();
   const wrap = document.createElement("div");
-  wrap.className = "wrap";
+  wrap.className = "wrap" + (opcoes.classeTabela ? " " + opcoes.classeTabela : "");
   const t = document.createElement("table");
   const thead = document.createElement("thead");
   const trh = document.createElement("tr");
@@ -451,9 +451,13 @@ function tabela(linhas, opcoes = {}) {
     if (total) {
       const tfoot = document.createElement("tfoot");
       const tr = document.createElement("tr");
+      // Rótulo longo pode ocupar as colunas de texto (colspanRotulo) para
+      // não alargar a primeira coluna; os totais numéricos não mudam.
+      const colspanRotulo = Math.min(Math.max(opcoes.totais.colspanRotulo || 1, 1), cols.length);
       cols.forEach((c, i) => {
+        if (i > 0 && i < colspanRotulo) return;
         const td = document.createElement("td");
-        if (i === 0) td.textContent = total[c];
+        if (i === 0) { td.textContent = total[c]; td.colSpan = colspanRotulo; }
         else if (total[c] != null) td.textContent = ehQuantidade(c) ? fmtQuantidade(total[c]) : fmt(total[c]);
         tr.append(td);
       });
@@ -572,13 +576,16 @@ async function abrirDetalhe(origem, linha) {
         // Mesma regra do tpValor: verde entra, vermelho é informativo.
         // Total só codIncCP 11–14/21/22 (base analítica).
         totais: { linhas: itensBaseAnalitica.length ? itensBaseAnalitica : [{ itens: 0, valor_verba: 0, valor_tributado: 0 }],
-          rotulo: "TOTAL BASE ANALÍTICA (codIncCP 11–14/21/22)" },
+          rotulo: "TOTAL BASE ANALÍTICA (codIncCP 11–14/21/22)", colspanRotulo: 4 },
+        classeTabela: "detalhe-col-estreita",
         classeLinha: (i) => entraBaseAnalitica(i) ? "codinc-base" : "codinc-informativo",
       });
     const basesTp11 = d.bases_s5001.filter((b) => Number(b.tp_valor) === 11);
     secao("Bases S-5001 por tpValor", d.bases_s5001, ["tp_valor", "papel", "itens", "valor"], {
       // Só tpValor 11 compõe a base S-5001; os demais são informativos.
-      totais: { linhas: basesTp11.length ? basesTp11 : [{ itens: 0, valor: 0 }], rotulo: "TOTAL BASE S-5001 (tpValor 11)" },
+      totais: { linhas: basesTp11.length ? basesTp11 : [{ itens: 0, valor: 0 }],
+        rotulo: "TOTAL BASE S-5001 (tpValor 11)", colspanRotulo: 2 },
+      classeTabela: "detalhe-col-estreita",
       classeLinha: (b) => Number(b.tp_valor) === 11 ? "tpvalor-base" : "tpvalor-informativo",
     });
     if (d.fechamento_s5011) {

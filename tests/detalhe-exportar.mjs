@@ -104,7 +104,15 @@ assert.match(app, /tpvalor-informativo/);
 assert.match(app, /TOTAL BASE ANALÍTICA \(codIncCP 11–14\/21\/22\)/);
 assert.match(app, /codinc-base/);
 assert.match(app, /codinc-informativo/);
-assert.match(css, /tr\.codinc-informativo td\{[^}]*var\(--erro-bg\)/);
+// Visual leve: informativo/base só cor da letra, sem fundo carregado;
+// primeira coluna enxuta e rótulo do total ocupando colunas de texto.
+assert.match(css, /tr\.codinc-informativo td\{background:transparent;color:var\(--erro\)/);
+assert.match(css, /tr\.tpvalor-informativo td\{background:transparent;color:var\(--erro\)/);
+assert.doesNotMatch(css, /tr\.(?:codinc|tpvalor)-informativo td\{[^}]*--erro-bg/);
+assert.match(css, /\.wrap\.detalhe-col-estreita th:first-child/);
+assert.match(app, /classeTabela: "detalhe-col-estreita"/);
+assert.match(app, /colspanRotulo: 4/);
+assert.match(app, /colspanRotulo: 2/);
 assert.match(css, /dialog\.consulta\.detalhe \.consulta-cabeca\{[^}]*position:sticky;top:0/);
 
 console.log("detalhe/exportar ok: composição agregada, CSV e XLSX sem biblioteca");

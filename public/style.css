@@ -304,10 +304,20 @@ dialog.consulta.detalhe .consulta-cabeca{
   position:sticky;top:0;z-index:5;background:var(--card);
   padding-top:16px;padding-bottom:12px;border-bottom:1px solid var(--bd);
 }
-tbody tr.tpvalor-base td,tbody tr.codinc-base td{background:var(--ac-suave);font-weight:800;color:var(--tx)}
-tbody tr.tpvalor-base td:first-child,tbody tr.codinc-base td:first-child{box-shadow:inset 4px 0 0 var(--ac)}
-tbody tr.tpvalor-informativo td,tbody tr.codinc-informativo td{background:var(--erro-bg);color:var(--erro);font-weight:700}
-tbody tr.tpvalor-informativo td:first-child,tbody tr.codinc-informativo td:first-child{box-shadow:inset 4px 0 0 var(--erro)}
+/* Popup: quem entra/não entra se lê só pela cor da letra, sem fundo
+   carregado; selos (papel) e totais seguem como estavam. */
+tbody tr.tpvalor-base,tbody tr.codinc-base,
+tbody tr.tpvalor-informativo,tbody tr.codinc-informativo{background:transparent}
+tbody tr.tpvalor-base td{background:transparent;font-weight:700;color:var(--ok)}
+tbody tr.codinc-base td{background:transparent;font-weight:700;color:var(--ok)}
+tbody tr.tpvalor-informativo td{background:transparent;color:var(--erro);font-weight:600}
+tbody tr.codinc-informativo td{background:transparent;color:var(--erro);font-weight:600}
+/* Primeira coluna enxuta nas seções do popup (código da rubrica/tpValor):
+   largura só do conteúdo, o rótulo do total ocupa as colunas de texto. */
+dialog.consulta.detalhe .wrap.detalhe-col-estreita th:first-child,
+dialog.consulta.detalhe .wrap.detalhe-col-estreita td:first-child{
+  width:1%;padding-left:10px;padding-right:8px;white-space:nowrap;
+}
 
 /* ---------- menu lateral por contexto ---------- */
 .menu-abrir{display:block;padding:8px 12px;font-size:1.05rem}
