@@ -36,6 +36,7 @@ const corpo = document.querySelector("#modulo-corpo");
 const login = document.querySelector("#login");
 const sair = document.querySelector("#sair");
 const emailTopo = document.querySelector("#usuario-email");
+const emailMenu = document.querySelector("#usuario-email-menu");
 const menuLateral = document.querySelector("#menu-lateral");
 const menuNav = document.querySelector("#menu-nav");
 const menuFundo = document.querySelector("#menu-fundo");
@@ -65,6 +66,8 @@ function mostrarLogin(mensagem = "") {
   secao.hidden = true;
   sair.hidden = true;
   emailTopo.hidden = true;
+  emailTopo.textContent = "";
+  emailMenu.textContent = "";
   menuLateral.hidden = true;
   btnMenuAbrir.hidden = true;
   document.body.classList.remove("com-menu", "menu-aberto", "menu-recolhido");
@@ -84,7 +87,12 @@ function mostrarDashboard(usuario) {
   document.body.classList.remove("menu-aberto", "menu-recolhido");
   btnMenuAbrir.setAttribute("aria-expanded", "true");
   moduloAtivo = null; pintarMenu();
-  if (usuario?.email) { emailTopo.textContent = usuario.email; emailTopo.hidden = false; }
+  const rotuloUsuario = usuario?.email || "Usuário logado";
+  emailTopo.textContent = rotuloUsuario;
+  emailTopo.title = rotuloUsuario;
+  emailTopo.hidden = false;
+  emailMenu.textContent = rotuloUsuario;
+  emailMenu.title = rotuloUsuario;
   window.scrollTo({ top: 0 });
 }
 
