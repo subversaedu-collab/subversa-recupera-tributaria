@@ -21,6 +21,7 @@
 <body>
 <header class="topo">
   <div class="topo-inner">
+    <button id="menu-abrir" type="button" class="btn btn-fantasma menu-abrir" aria-label="Abrir menu" aria-expanded="false" aria-controls="menu-lateral" hidden>☰</button>
     <div class="marca">
       <span class="marca-icone" aria-hidden="true">§</span>
       <div>
@@ -38,6 +39,14 @@
     </div>
   </div>
 </header>
+
+<div id="menu-fundo" class="menu-fundo" hidden></div>
+<aside id="menu-lateral" class="menu-lateral" aria-label="Menu principal" hidden>
+  <div class="menu-cabeca"><span class="marca-icone" aria-hidden="true">§</span><div><b>Subverta</b><small>Apurador por contexto</small></div>
+  <button id="menu-fechar" type="button" class="btn btn-fantasma menu-fechar" aria-label="Fechar menu">×</button></div>
+  <nav id="menu-nav"></nav>
+  <p class="menu-nota">RPPS S-1202 fica fora do consolidado até validação do diretor.</p>
+</aside>
 
 <section id="login" class="login-wrap" hidden>
   <form id="login-form" class="login-card">
@@ -61,15 +70,15 @@
 
 <main id="dashboard" hidden>
   <div class="dash-cabeca">
-    <h2>Módulos</h2>
-    <p>Uma tela para cada cenário — os registros só populam quando você clica para ver.</p>
+    <h2>Painel</h2>
+    <p>Contextos no menu lateral — os registros só populam quando você clica para ver.</p>
   </div>
   <div id="cards" class="cards"></div>
 </main>
 
 <section id="modulo" hidden>
   <div class="modulo-cabeca">
-    <button id="voltar" type="button" class="btn btn-fantasma">← Módulos</button>
+    <button id="voltar" type="button" class="btn btn-fantasma">← Painel</button>
     <div>
       <h2 id="modulo-titulo"></h2>
       <p id="modulo-desc" class="mut"></p>

@@ -6,15 +6,25 @@
 import { dividirEventosImportacao, eventosDoEstado, montarCarga, parseCsvCadastro, parseXml, rubricasDoCadastro } from "./parser.js";
 import { baixarArquivo, gerarCsv, gerarXlsx } from "./exportar.js";
 
+const CONTEXTOS = [
+  { id: "painel", titulo: "Painel", desc: "Visão geral e resumo" },
+  { id: "importacao", titulo: "Importação", desc: "Carga da massa do eSocial" },
+  { id: "conciliacao", titulo: "Conciliação RGPS", desc: "S-5001, S-5011 e crédito provado" },
+  { id: "cadastros", titulo: "Cadastros", desc: "Tabelas e regras de referência" },
+  { id: "rpps", titulo: "RPPS · S-1202", desc: "Módulo separado, fora do consolidado" },
+  { id: "administracao", titulo: "Administração", desc: "Acesso e usuários" },
+];
 const MODULOS = [
-  { id: "dashboard", icone: "◫", titulo: "Dashboard · Resumo 60 meses", desc: "Potencial, provado, cobertura e competências", rota: "/api/modulo?nome=dashboard" },
-  { id: "importar", icone: "⇪", titulo: "Importar XML", desc: "Parser no navegador; só agregados vão ao banco", rota: null },
-  { id: "rubricas", icone: "☰", titulo: "Cadastro S-1010", desc: "Rubricas, triagem e CRUD manual", rota: "/api/modulo?nome=rubricas" },
-  { id: "conf5001", icone: "≡", titulo: "Conferência S-5001", desc: "Analítica × totalizador por CPF", rota: "/api/modulo?nome=conf5001" },
-  { id: "conf5011", icone: "▦", titulo: "Conferência S-5011", desc: "Fechamento vigente, DARF e as 14 colunas do Excel", rota: "/api/modulo?nome=conf5011" },
-  { id: "match", icone: "✓", titulo: "CPFs_Match", desc: "Crédito provado, tolerância de 1%", rota: "/api/modulo?nome=match" },
-  { id: "alertas", icone: "!", titulo: "Alertas", desc: "tpValor e rubricas desconhecidos", rota: "/api/modulo?nome=alertas" },
-  { id: "usuarios", icone: "⚿", titulo: "Usuários de login", desc: "Criar, desativar e definir administradores", rota: "/api/usuarios" },
+  { id: "dashboard", contexto: "painel", icone: "◫", titulo: "Dashboard · Resumo 60 meses", desc: "Potencial, provado, cobertura e competências", rota: "/api/modulo?nome=dashboard" },
+  { id: "importar", contexto: "importacao", icone: "⇪", titulo: "Importar XML", desc: "Parser no navegador; só agregados vão ao banco", rota: null },
+  { id: "conf5001", contexto: "conciliacao", icone: "≡", titulo: "Conferência S-5001", desc: "Analítica × totalizador por CPF", rota: "/api/modulo?nome=conf5001" },
+  { id: "conf5011", contexto: "conciliacao", icone: "▦", titulo: "Conferência S-5011", desc: "Fechamento vigente, DARF e as 14 colunas do Excel", rota: "/api/modulo?nome=conf5011" },
+  { id: "match", contexto: "conciliacao", icone: "✓", titulo: "CPFs_Match", desc: "Crédito provado, tolerância de 1%", rota: "/api/modulo?nome=match" },
+  { id: "alertas", contexto: "conciliacao", icone: "!", titulo: "Alertas", desc: "tpValor e rubricas desconhecidos", rota: "/api/modulo?nome=alertas" },
+  { id: "rubricas", contexto: "cadastros", icone: "☰", titulo: "Cadastro S-1010", desc: "Rubricas, triagem e CRUD manual", rota: "/api/modulo?nome=rubricas" },
+  { id: "regras", contexto: "cadastros", icone: "§", titulo: "Regras e códigos", desc: "Regras_Codigos, triagem e regimes", rota: null },
+  { id: "rpps", contexto: "rpps", icone: "◇", titulo: "RPPS · S-1202", desc: "Exercício agregado · aguardando validação", rota: null },
+  { id: "usuarios", contexto: "administracao", icone: "⚿", titulo: "Usuários de login", desc: "Criar, desativar e definir administradores", rota: "/api/usuarios" },
 ];
 
 const dashboard = document.querySelector("#dashboard");
@@ -26,6 +36,11 @@ const corpo = document.querySelector("#modulo-corpo");
 const login = document.querySelector("#login");
 const sair = document.querySelector("#sair");
 const emailTopo = document.querySelector("#usuario-email");
+const menuLateral = document.querySelector("#menu-lateral");
+const menuNav = document.querySelector("#menu-nav");
+const menuFundo = document.querySelector("#menu-fundo");
+const btnMenuAbrir = document.querySelector("#menu-abrir");
+let moduloAtivo = null;
 
 // ---- tema claro/escuro ----
 const btnTema = document.querySelector("#tema");
@@ -50,6 +65,10 @@ function mostrarLogin(mensagem = "") {
   secao.hidden = true;
   sair.hidden = true;
   emailTopo.hidden = true;
+  menuLateral.hidden = true;
+  btnMenuAbrir.hidden = true;
+  document.body.classList.remove("com-menu", "menu-aberto", "menu-recolhido");
+  moduloAtivo = null; pintarMenu();
   document.querySelector("#login-erro").textContent = mensagem;
   document.querySelector("#login-email").focus();
 }
@@ -59,6 +78,12 @@ function mostrarDashboard(usuario) {
   dashboard.hidden = false;
   secao.hidden = true;
   sair.hidden = false;
+  menuLateral.hidden = false;
+  btnMenuAbrir.hidden = false;
+  document.body.classList.add("com-menu");
+  document.body.classList.remove("menu-aberto", "menu-recolhido");
+  btnMenuAbrir.setAttribute("aria-expanded", "true");
+  moduloAtivo = null; pintarMenu();
   if (usuario?.email) { emailTopo.textContent = usuario.email; emailTopo.hidden = false; }
   window.scrollTo({ top: 0 });
 }
@@ -159,32 +184,109 @@ const ROTULOS = {
 const rotulo = (c) => ROTULOS[c] || c.replaceAll("_", " ");
 const COLUNAS_TEXTO = new Set(["competencia", "cpf_mascarado", "descricao", "detalhe", "tipo", "cod_rubr", "triagem"]);
 
-// ---- dashboard de módulos (não busca nada até clicar) ----
-for (const m of MODULOS) {
-  const b = document.createElement("button");
-  b.className = "card";
-  b.type = "button";
-  b.innerHTML = `<span class="card-icone" aria-hidden="true"></span><h3></h3><p></p><span class="card-acao">Abrir →</span>`;
-  b.querySelector(".card-icone").textContent = m.icone;
-  b.querySelector("h3").textContent = m.titulo;
-  b.querySelector("p").textContent = m.desc;
-  b.addEventListener("click", () => abrir(m));
-  cards.append(b);
+// ---- menu lateral por contexto + painel (não busca nada até clicar) ----
+function fecharMenuMobile() {
+  document.body.classList.remove("menu-aberto");
+  menuFundo.hidden = true;
+  btnMenuAbrir.setAttribute("aria-expanded", "false");
+}
+btnMenuAbrir.addEventListener("click", () => {
+  // Basculante: no celular vira gaveta; no desktop recolhe/expande a lateral.
+  if (window.matchMedia("(max-width: 900px)").matches) {
+    const abrirMenu = !document.body.classList.contains("menu-aberto");
+    document.body.classList.toggle("menu-aberto", abrirMenu);
+    menuFundo.hidden = !abrirMenu;
+    btnMenuAbrir.setAttribute("aria-expanded", String(abrirMenu));
+  } else {
+    const recolhido = document.body.classList.toggle("menu-recolhido");
+    btnMenuAbrir.setAttribute("aria-expanded", String(!recolhido));
+  }
+});
+document.querySelector("#menu-fechar").addEventListener("click", fecharMenuMobile);
+menuFundo.addEventListener("click", fecharMenuMobile);
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") fecharMenuMobile(); });
+
+function pintarMenu() {
+  menuNav.querySelectorAll("[data-modulo]").forEach((b) => {
+    const ativo = b.dataset.modulo === moduloAtivo;
+    b.classList.toggle("ativo", ativo);
+    if (ativo) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  });
+}
+function irPainel() {
+  moduloAtivo = null; pintarMenu(); fecharMenuMobile();
+  secao.hidden = true; dashboard.hidden = false;
+  corpo.replaceChildren();
+  window.scrollTo({ top: 0 });
+}
+{
+  const inicio = document.createElement("button");
+  inicio.type = "button"; inicio.className = "menu-inicio";
+  inicio.innerHTML = `<span aria-hidden="true">⌂</span> Painel`;
+  inicio.addEventListener("click", irPainel);
+  menuNav.append(inicio);
+  for (const ctx of CONTEXTOS) {
+    const grupo = document.createElement("div");
+    grupo.className = "menu-grupo";
+    const cabeca = document.createElement("button");
+    cabeca.type = "button"; cabeca.className = "menu-grupo-cabeca";
+    cabeca.setAttribute("aria-expanded", "true");
+    cabeca.innerHTML = `<span></span><i aria-hidden="true">▾</i>`;
+    cabeca.querySelector("span").textContent = ctx.titulo;
+    const lista = document.createElement("div");
+    lista.className = "menu-sub";
+    cabeca.addEventListener("click", () => {
+      const aberto = cabeca.getAttribute("aria-expanded") === "true";
+      cabeca.setAttribute("aria-expanded", String(!aberto));
+      lista.hidden = aberto;
+    });
+    for (const m of MODULOS.filter((x) => x.contexto === ctx.id)) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "menu-item"; b.dataset.modulo = m.id;
+      b.innerHTML = `<span class="menu-icone" aria-hidden="true"></span><span class="menu-item-texto"><b></b><small></small></span>`;
+      b.querySelector(".menu-icone").textContent = m.icone;
+      b.querySelector("b").textContent = m.titulo;
+      b.querySelector("small").textContent = m.desc;
+      b.addEventListener("click", () => { fecharMenuMobile(); abrir(m); });
+      lista.append(b);
+    }
+    grupo.append(cabeca, lista);
+    menuNav.append(grupo);
+  }
+}
+for (const ctx of CONTEXTOS) {
+  const cabeca = document.createElement("div");
+  cabeca.className = "cards-contexto";
+  cabeca.innerHTML = `<h3></h3><p></p>`;
+  cabeca.querySelector("h3").textContent = ctx.titulo;
+  cabeca.querySelector("p").textContent = ctx.desc;
+  cards.append(cabeca);
+  for (const m of MODULOS.filter((x) => x.contexto === ctx.id)) {
+    const b = document.createElement("button");
+    b.className = "card" + (m.id === "rpps" ? " card-rpps" : "");
+    b.type = "button";
+    b.innerHTML = `<span class="card-icone" aria-hidden="true"></span><span class="card-contexto"></span><h3></h3><p></p><span class="card-acao">Abrir →</span>`;
+    b.querySelector(".card-icone").textContent = m.icone;
+    b.querySelector(".card-contexto").textContent = ctx.titulo;
+    b.querySelector("h3").textContent = m.titulo;
+    b.querySelector("p").textContent = m.desc;
+    b.addEventListener("click", () => abrir(m));
+    cards.append(b);
+  }
 }
 
-document.querySelector("#voltar").addEventListener("click", () => {
-  secao.hidden = true;
-  dashboard.hidden = false;
-  corpo.replaceChildren(); // limpa a tela: próximo clique popula de novo
-});
+document.querySelector("#voltar").addEventListener("click", irPainel);
 
 async function abrir(m) {
+  moduloAtivo = m.id; pintarMenu();
   dashboard.hidden = true;
   secao.hidden = false;
   titulo.textContent = m.titulo;
   descricao.textContent = m.desc;
   window.scrollTo({ top: 0 });
   if (m.id === "importar") return telaImportar();
+  if (m.id === "rpps") return telaRpps();
+  if (m.id === "regras") return telaRegras();
   corpo.innerHTML = `<div class="painel estado"><div class="girando"></div>Carregando ${m.titulo}…</div>`;
   try {
     const r = await fetch(m.rota);
@@ -529,6 +631,54 @@ function consultar(tituloConsulta, pares) {
   document.body.append(dlg);
   dlg.showModal();
   fechar.focus();
+}
+
+// ---- Regras e códigos: leitura da Regras_Codigos, sem inventar tese ----
+function telaRegras() {
+  corpo.innerHTML = `
+    <div class="aviso"><b>Fonte da regra:</b> aba <b>Regras_Codigos</b> do Excel,
+    criada pelo diretor. A triagem manual no Cadastro S-1010 prevalece e fica
+    auditável; mudar triagem sozinha não cria crédito patronal.</div>
+    <section class="painel"><h3>Como a regra decide hoje</h3>
+      <p class="mut">Rubrica candidata no exercício web: triagem
+      <b>PRIORITARIA</b> ou <b>CONDICIONAL</b> com codIncCP 11–14.
+      Salário-maternidade (codIncCP 21/22, S-5001 tpValor 19) fica fora da base
+      candidata patronal desde a Nota Técnica 20/2020: potencial de papel pode
+      aparecer, crédito provado no CPFs_Match não nasce sem tributação e pagamento.</p>
+      <p class="mut">Regimes <b>RGPS</b> (CLT/INSS, comissionário, temporário),
+      <b>RPPS</b> (servidor escriturário) e <b>OUTROS</b> aguardam confirmação do
+      diretor antes de qualquer mudança de tratamento. RPPS S-1202 tem módulo
+      próprio, fora do consolidado, até essa validação.</p>
+      <p class="mut">Para transformar potencial em recuperável: validação
+      jurídica, evidência, base excluível, pagamento dentro dos 60 meses e
+      crédito já utilizado — registrado com quem alterou, quando e por quê.</p></section>`;
+}
+
+// ---- RPPS S-1202: módulo separado, fora do consolidado ----
+// Placeholder honesto com o exercício agregado da massa piloto (30/12/2026,
+// sem CPF). Não calcula recuperação: incidência FAPS/regime aguardam diretor.
+function telaRpps() {
+  corpo.innerHTML = `
+    <div class="aviso"><b>Aguardando validação do diretor.</b> Este módulo fica
+    <b>fora do consolidado geral</b> e não entra no Dashboard Resumo 60 meses.
+    Se vira recuperação, e se entra no consolidado, é decisão separada.</div>
+    <div class="kpis">
+      <article class="kpi"><span>Massa piloto S-1202</span><strong>1,533</strong><small>arquivos · 780 servidores</small></article>
+      <article class="kpi"><span>Competências reais</span><strong>2</strong><small>2026-06 e 2026-11</small></article>
+      <article class="kpi"><span>CONDICIONAL</span><strong>R$ 894,661.72</strong><small>quase só Auxílio Alimentação · 772 CPFs</small></article>
+      <article class="kpi"><span>PRIORITARIA</span><strong>R$ 72,965.70</strong><small>férias + 1/3</small></article>
+      <article class="kpi"><span>Sem cadastro S-1010</span><strong>R$ 1,317,853.12</strong><small>rubricas 754/756/758 · tabela 03 · 2026-11</small></article>
+      <article class="kpi"><span>Recuperação RPPS</span><strong>aguardando validação</strong><small>nenhum número inventado</small></article>
+    </div>
+    <section class="painel"><h3>Leitura do exercício</h3>
+      <p class="mut">Cruzamento agregado do S-1202 com o Cadastro_S1010 do Excel V111,
+      sem CPF. Pela triagem atual, tudo em codIncCP 00: pela lógica RGPS não há
+      patronal a recuperar. A pergunta que decide é RPPS: a base do FAPS incide
+      sobre essas rubricas?</p>
+      <p class="mut">Tratamento diferenciado do padrão RGPS, tanto na apuração
+      quanto numa eventual recuperação. Próximos passos dependem do diretor:
+      regra FAPS/RPPS, histórico S-1010 das rubricas sem cadastro e fonte de
+      pagamento/recolhimento.</p></section>`;
 }
 
 // ---- Importar XML: parser no navegador, só agregados vão ao banco ----
