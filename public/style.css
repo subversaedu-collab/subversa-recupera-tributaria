@@ -304,10 +304,10 @@ dialog.consulta.detalhe .consulta-cabeca{
   position:sticky;top:0;z-index:5;background:var(--card);
   padding-top:16px;padding-bottom:12px;border-bottom:1px solid var(--bd);
 }
-tbody tr.tpvalor-base td{background:var(--ac-suave);font-weight:800;color:var(--tx)}
-tbody tr.tpvalor-base td:first-child{box-shadow:inset 4px 0 0 var(--ac)}
-tbody tr.tpvalor-informativo td{background:var(--erro-bg);color:var(--erro);font-weight:700}
-tbody tr.tpvalor-informativo td:first-child{box-shadow:inset 4px 0 0 var(--erro)}
+tbody tr.tpvalor-base td,tbody tr.codinc-base td{background:var(--ac-suave);font-weight:800;color:var(--tx)}
+tbody tr.tpvalor-base td:first-child,tbody tr.codinc-base td:first-child{box-shadow:inset 4px 0 0 var(--ac)}
+tbody tr.tpvalor-informativo td,tbody tr.codinc-informativo td{background:var(--erro-bg);color:var(--erro);font-weight:700}
+tbody tr.tpvalor-informativo td:first-child,tbody tr.codinc-informativo td:first-child{box-shadow:inset 4px 0 0 var(--erro)}
 
 /* ---------- menu lateral por contexto ---------- */
 .menu-abrir{display:block;padding:8px 12px;font-size:1.05rem}

@@ -16,6 +16,8 @@ globalThis.fetch = async (url) => {
     { ide_tab_rubr: "1", cod_rubr: "1000", rubrica_ide_tab: "1", rubrica_cod: "1000", rubrica_ini_valid: "2024-01", cod_inc_cp: "11", valor_verba: 100.10, valor_tributado: 100.10 },
     { ide_tab_rubr: "1", cod_rubr: "1000", rubrica_ide_tab: "1", rubrica_cod: "1000", rubrica_ini_valid: "2024-01", cod_inc_cp: "11", valor_verba: 50.20, valor_tributado: 50.20 },
     { ide_tab_rubr: "1", cod_rubr: "2000", rubrica_ide_tab: "1", rubrica_cod: "2000", rubrica_ini_valid: "2024-01", cod_inc_cp: "21", valor_verba: 30, valor_tributado: 30 },
+    { ide_tab_rubr: "1", cod_rubr: "3000", rubrica_ide_tab: "1", rubrica_cod: "3000", rubrica_ini_valid: "2024-01", cod_inc_cp: "31", valor_verba: 10, valor_tributado: 10 },
+    { ide_tab_rubr: "2", cod_rubr: "0001", rubrica_ide_tab: "2", rubrica_cod: "0001", rubrica_ini_valid: "2024-01", cod_inc_cp: "00", valor_verba: 5, valor_tributado: 5 },
   ]);
   if (url.includes("bases_s5001_tpvalor")) return responder([
     { tp_valor: 11, valor: 150.30 }, { tp_valor: 21, valor: 16.53 },
@@ -23,6 +25,8 @@ globalThis.fetch = async (url) => {
   if (url.includes("rubricas_s1010")) return responder([
     { ide_tab_rubr: "1", cod_rubr: "1000", ini_valid: "2024-01", descricao: "Salário base" },
     { ide_tab_rubr: "1", cod_rubr: "2000", ini_valid: "2024-01", descricao: "Salário-maternidade" },
+    { ide_tab_rubr: "1", cod_rubr: "3000", ini_valid: "2024-01", descricao: "INSS Terceiros" },
+    { ide_tab_rubr: "2", cod_rubr: "0001", ini_valid: "2024-01", descricao: "Bolsa Auxílio" },
   ]);
   return responder([]);
 };
@@ -43,10 +47,19 @@ await moduloHandler({ method: "GET", headers: { cookie },
   query: { nome: "detalhe", origem: "conf5001", competencia: "2026-06", cpf: "***.123.456-**" } }, res);
 assert.equal(res.statusCode, 200);
 const d = res.corpo.detalhe;
-assert.equal(d.itens.length, 2);
+assert.equal(d.itens.length, 4);
 assert.equal(d.itens[0].descricao, "Salário base");
 assert.equal(d.itens[0].itens, 2);
-assert.equal(d.totais.valor_verba, 180.30);
+assert.equal(d.totais.valor_verba, 195.30);
+// Mesma regra do tpValor nos itens: 11–14/21/22 entram na base analítica;
+// 00/31 são informativos (vermelho) e ficam fora do total da seção.
+assert.deepEqual(Object.fromEntries(d.itens.map((i) => [i.cod_inc_cp, i.papel])), {
+  "11": "Base analítica", "21": "Base analítica",
+  "31": "Não entra no total", "00": "Não entra no total",
+});
+assert.equal(d.totais.base_analitica, 180.30);
+assert.equal(d.totais.itens_base_analitica, 3);
+assert.equal(d.totais.valor_tributado_base_analitica, 180.30);
 assert.equal(d.totais.base_s5001_tp11, 150.30);
 assert.deepEqual(d.bases_s5001.map((b) => [b.tp_valor, b.papel]), [
   [11, "Base S-5001"], [21, "Não entra no total"],
@@ -88,6 +101,10 @@ assert.match(app, /Exportar XLSX/);
 assert.match(app, /"tp_valor"/);
 assert.match(app, /TOTAL BASE S-5001 \(tpValor 11\)/);
 assert.match(app, /tpvalor-informativo/);
+assert.match(app, /TOTAL BASE ANALÍTICA \(codIncCP 11–14\/21\/22\)/);
+assert.match(app, /codinc-base/);
+assert.match(app, /codinc-informativo/);
+assert.match(css, /tr\.codinc-informativo td\{[^}]*var\(--erro-bg\)/);
 assert.match(css, /dialog\.consulta\.detalhe \.consulta-cabeca\{[^}]*position:sticky;top:0/);
 
 console.log("detalhe/exportar ok: composição agregada, CSV e XLSX sem biblioteca");

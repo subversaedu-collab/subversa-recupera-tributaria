@@ -549,8 +549,8 @@ async function abrirDetalhe(origem, linha) {
     corpoDlg.replaceChildren();
     const resumo = document.createElement("p");
     resumo.className = "mut";
-    resumo.textContent = `${fmtQuantidade(d.totais.itens)} item(ns) de movimento · valor verba ${fmt(d.totais.valor_verba)}`
-      + ` · valor tributado ${fmt(d.totais.valor_tributado)} · base S-5001 (tpValor 11) ${fmt(d.totais.base_s5001_tp11)}`;
+    resumo.textContent = `${fmtQuantidade(d.totais.itens)} item(ns) de movimento · base analítica (codIncCP 11–14/21/22) ${fmt(d.totais.base_analitica)}`
+      + ` · base S-5001 (tpValor 11) ${fmt(d.totais.base_s5001_tp11)}`;
     corpoDlg.append(resumo);
     const secao = (tituloSecao, linhasSecao, colunas, opcoesSecao = {}) => {
       const h4 = document.createElement("h4");
@@ -561,8 +561,20 @@ async function abrirDetalhe(origem, linha) {
         ...opcoesSecao,
       }));
     };
+    const COD_BASE_ANALITICA = new Set(["11", "12", "13", "14", "21", "22"]);
+    const entraBaseAnalitica = (i) => {
+      const s = String(i.cod_inc_cp ?? "").trim().replace(/\.0+$/, "");
+      return COD_BASE_ANALITICA.has(/^\d{1,2}$/.test(s) ? s.padStart(2, "0") : s);
+    };
+    const itensBaseAnalitica = d.itens.filter(entraBaseAnalitica);
     secao("Itens de movimento por rubrica", d.itens,
-      ["cod_rubr", "descricao", "cod_inc_cp", "itens", "valor_verba", "valor_tributado"]);
+      ["cod_rubr", "descricao", "cod_inc_cp", "papel", "itens", "valor_verba", "valor_tributado"], {
+        // Mesma regra do tpValor: verde entra, vermelho é informativo.
+        // Total só codIncCP 11–14/21/22 (base analítica).
+        totais: { linhas: itensBaseAnalitica.length ? itensBaseAnalitica : [{ itens: 0, valor_verba: 0, valor_tributado: 0 }],
+          rotulo: "TOTAL BASE ANALÍTICA (codIncCP 11–14/21/22)" },
+        classeLinha: (i) => entraBaseAnalitica(i) ? "codinc-base" : "codinc-informativo",
+      });
     const basesTp11 = d.bases_s5001.filter((b) => Number(b.tp_valor) === 11);
     secao("Bases S-5001 por tpValor", d.bases_s5001, ["tp_valor", "papel", "itens", "valor"], {
       // Só tpValor 11 compõe a base S-5001; os demais são informativos.
@@ -575,7 +587,7 @@ async function abrirDetalhe(origem, linha) {
     }
     const nota = document.createElement("p");
     nota.className = "mut";
-    nota.textContent = "Agregados por rubrica/tpValor, como o detalhe da tabela dinâmica. Só tpValor 11 compõe o total da base S-5001; demais tpValor são informativos e ficam fora desse total. CPF completo nunca sai da Base.";
+    nota.textContent = "Agregados por rubrica/tpValor, como o detalhe da tabela dinâmica. Nos itens, só codIncCP 11–14/21/22 compõe o total da base analítica; nas bases, só tpValor 11 compõe o total da base S-5001. Linhas em vermelho são informativas e ficam fora dos totais. CPF completo nunca sai da Base.";
     corpoDlg.append(nota);
   } catch (e) {
     corpoDlg.innerHTML = `<p class="erro">Não abriu a composição: ${e.message}</p>`;
