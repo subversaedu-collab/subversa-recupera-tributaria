@@ -49,7 +49,7 @@ assert.equal(d.itens[0].itens, 2);
 assert.equal(d.totais.valor_verba, 180.30);
 assert.equal(d.totais.base_s5001_tp11, 150.30);
 assert.deepEqual(d.bases_s5001.map((b) => [b.tp_valor, b.papel]), [
-  [11, "Base S-5001"], [21, "Informativo — fora do total"],
+  [11, "Base S-5001"], [21, "Não entra no total"],
 ]);
 assert.ok(!JSON.stringify(d).includes("cpf_hash"));
 assert.ok(chamadas.some((u) => u.includes("cpf_mascarado=eq.")));
