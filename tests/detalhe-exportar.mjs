@@ -47,7 +47,10 @@ assert.equal(d.itens.length, 2);
 assert.equal(d.itens[0].descricao, "Salário base");
 assert.equal(d.itens[0].itens, 2);
 assert.equal(d.totais.valor_verba, 180.30);
-assert.equal(d.totais.base_s5001_11_14, 150.30);
+assert.equal(d.totais.base_s5001_tp11, 150.30);
+assert.deepEqual(d.bases_s5001.map((b) => [b.tp_valor, b.papel]), [
+  [11, "Base S-5001"], [21, "Informativo — fora do total"],
+]);
 assert.ok(!JSON.stringify(d).includes("cpf_hash"));
 assert.ok(chamadas.some((u) => u.includes("cpf_mascarado=eq.")));
 
@@ -81,5 +84,8 @@ assert.match(app, /Mostrar CPF/);
 assert.match(app, /TOTAL \(tela\)/);
 assert.match(app, /abrirDetalhe/);
 assert.match(app, /Exportar XLSX/);
+assert.match(app, /"tp_valor"/);
+assert.match(app, /TOTAL BASE S-5001 \(tpValor 11\)/);
+assert.match(app, /tpvalor-informativo/);
 
 console.log("detalhe/exportar ok: composição agregada, CSV e XLSX sem biblioteca");

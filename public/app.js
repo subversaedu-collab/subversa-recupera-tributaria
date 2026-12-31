@@ -157,12 +157,12 @@ const fmt = (v) => typeof v === "number"
   ? v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   : (v ?? "");
 // Quantidade/contagem não é moeda: inteiro agrupado, sem casa decimal.
-const fmtQuantidade = (v) => typeof v === "number"
-  ? Math.round(v).toLocaleString("en-US", { maximumFractionDigits: 0 })
+const fmtQuantidade = (v) => Number.isFinite(Number(v)) && v !== "" && v != null
+  ? Math.round(Number(v)).toLocaleString("en-US", { maximumFractionDigits: 0 })
   : (v ?? "");
 const COLUNAS_QUANTIDADE = new Set([
   "rubricas", "eventos_gravados", "ignorados", "alertas", "cpfs_match",
-  "itens", "cpfs", "ide_tab_rubr", "nat_rubr", "tp_rubr", "cod_inc_cp",
+  "itens", "cpfs", "ide_tab_rubr", "nat_rubr", "tp_rubr", "cod_inc_cp", "tp_valor",
 ]);
 const ehQuantidade = (c) => COLUNAS_QUANTIDADE.has(c) || c.startsWith("qtd_") || c.startsWith("quantidade");
 const fmtData = (v) => {
@@ -187,10 +187,10 @@ const ROTULOS = {
   fim_valid: "fimValid", descricao: "Descrição", nat_rubr: "natRubr",
   tp_rubr: "tpRubr", cod_inc_cp: "codIncCP", triagem: "Triagem",
   triagem_manual: "Manual", tipo: "Tipo", detalhe: "Detalhe",
-  resolvido: "Resolvido", criado_em: "Criado em", tipo:"Tipo", status:"Cobertura", analitica:"Base analítica", s5001:"Base S-5001", darf:"DARF", base_candidata:"Base candidata", potencial:"Potencial", provado_match:"Provado match", cpfs_match:"CPFs match", itens:"Itens", cpfs:"CPFs", tp_valor:"tpValor", valor:"Valor", valor_tributado:"Valor tributado",
+  resolvido: "Resolvido", criado_em: "Criado em", tipo:"Tipo", status:"Cobertura", analitica:"Base analítica", s5001:"Base S-5001", darf:"DARF", base_candidata:"Base candidata", potencial:"Potencial", provado_match:"Provado match", cpfs_match:"CPFs match", itens:"Itens", cpfs:"CPFs", tp_valor:"tpValor", papel:"Papel", valor:"Valor", valor_tributado:"Valor tributado",
 };
 const rotulo = (c) => ROTULOS[c] || c.replaceAll("_", " ");
-const COLUNAS_TEXTO = new Set(["competencia", "cpf_mascarado", "descricao", "detalhe", "tipo", "cod_rubr", "triagem"]);
+const COLUNAS_TEXTO = new Set(["competencia", "cpf_mascarado", "descricao", "detalhe", "tipo", "cod_rubr", "triagem", "papel"]);
 
 // ---- menu lateral por contexto + painel (não busca nada até clicar) ----
 function fecharMenuMobile() {
@@ -317,7 +317,7 @@ async function abrir(m) {
 // Soma só coluna de valor/quantidade: código, alíquota e FAP não somam.
 const COLUNAS_SEM_TOTAL = new Set([
   "ide_tab_rubr", "nat_rubr", "tp_rubr", "cod_inc_cp", "tp_valor",
-  "aliq_rat", "fap", "aliquota_efetiva_real", "percentual_honorarios",
+  "aliq_rat", "fap", "aliquota_efetiva_real", "percentual_honorarios", "papel",
 ]);
 const somavel = (c) => !COLUNAS_SEM_TOTAL.has(c) && !COLUNAS_TEXTO.has(c);
 function totaisDasLinhas(linhas, cols) {
@@ -397,6 +397,7 @@ function tabela(linhas, opcoes = {}) {
   const tb = document.createElement("tbody");
   for (const linha of linhas) {
     const tr = document.createElement("tr");
+    if (opcoes.classeLinha) tr.className = opcoes.classeLinha(linha) || "";
     for (const c of cols) {
       const td = document.createElement("td");
       if (COLUNAS_TEXTO.has(c)) td.className = "txt";
@@ -549,26 +550,32 @@ async function abrirDetalhe(origem, linha) {
     const resumo = document.createElement("p");
     resumo.className = "mut";
     resumo.textContent = `${fmtQuantidade(d.totais.itens)} item(ns) de movimento · valor verba ${fmt(d.totais.valor_verba)}`
-      + ` · valor tributado ${fmt(d.totais.valor_tributado)} · base S-5001 (tpValor 11–14) ${fmt(d.totais.base_s5001_11_14)}`;
+      + ` · valor tributado ${fmt(d.totais.valor_tributado)} · base S-5001 (tpValor 11) ${fmt(d.totais.base_s5001_tp11)}`;
     corpoDlg.append(resumo);
-    const secao = (tituloSecao, linhasSecao, colunas) => {
+    const secao = (tituloSecao, linhasSecao, colunas, opcoesSecao = {}) => {
       const h4 = document.createElement("h4");
       h4.textContent = tituloSecao;
       corpoDlg.append(h4, tabela(linhasSecao, {
         colunas, vazio: "Sem registros nesta parte.",
         totais: { linhas: linhasSecao, rotulo: "TOTAL" },
+        ...opcoesSecao,
       }));
     };
     secao("Itens de movimento por rubrica", d.itens,
       ["cod_rubr", "descricao", "cod_inc_cp", "itens", "valor_verba", "valor_tributado"]);
-    secao("Bases S-5001 por tpValor", d.bases_s5001, ["tp_valor", "itens", "valor"]);
+    const basesTp11 = d.bases_s5001.filter((b) => Number(b.tp_valor) === 11);
+    secao("Bases S-5001 por tpValor", d.bases_s5001, ["tp_valor", "papel", "itens", "valor"], {
+      // Só tpValor 11 compõe a base S-5001; os demais são informativos.
+      totais: { linhas: basesTp11.length ? basesTp11 : [{ itens: 0, valor: 0 }], rotulo: "TOTAL BASE S-5001 (tpValor 11)" },
+      classeLinha: (b) => Number(b.tp_valor) === 11 ? "tpvalor-base" : "tpvalor-informativo",
+    });
     if (d.fechamento_s5011) {
       secao("Fechamento S-5011 da competência", [d.fechamento_s5011],
         Object.keys(d.fechamento_s5011).filter((c) => c !== "competencia"));
     }
     const nota = document.createElement("p");
     nota.className = "mut";
-    nota.textContent = "Agregados por rubrica/tpValor, como o detalhe da tabela dinâmica. CPF completo nunca sai da Base.";
+    nota.textContent = "Agregados por rubrica/tpValor, como o detalhe da tabela dinâmica. Só tpValor 11 compõe o total da base S-5001; demais tpValor são informativos e ficam fora desse total. CPF completo nunca sai da Base.";
     corpoDlg.append(nota);
   } catch (e) {
     corpoDlg.innerHTML = `<p class="erro">Não abriu a composição: ${e.message}</p>`;
