@@ -300,6 +300,10 @@ tbody tr.linha-clicavel:focus-visible{outline:2px solid var(--ac);outline-offset
 dialog.consulta.detalhe{width:min(920px,calc(100vw - 28px));max-height:calc(100vh - 36px);overflow:auto}
 dialog.consulta.detalhe h4{margin:18px 0 8px}
 dialog.consulta.detalhe .wrap{max-height:42vh}
+dialog.consulta.detalhe .consulta-cabeca{
+  position:sticky;top:0;z-index:5;background:var(--card);
+  padding-top:16px;padding-bottom:12px;border-bottom:1px solid var(--bd);
+}
 tbody tr.tpvalor-base td{background:var(--ac-suave);font-weight:800;color:var(--tx)}
 tbody tr.tpvalor-base td:first-child{box-shadow:inset 4px 0 0 var(--ac)}
 tbody tr.tpvalor-informativo td{background:var(--erro-bg);color:var(--erro);font-weight:700}

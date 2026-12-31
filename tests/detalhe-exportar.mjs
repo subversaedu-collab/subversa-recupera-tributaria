@@ -74,9 +74,10 @@ assert.match(textoZip, /1384245\.92/);
 assert.match(textoZip, /Conferência S-5001/);
 
 // Front: olho senha/CPF, títulos, totais e clique analítico presentes.
-const [html, app] = await Promise.all([
+const [html, app, css] = await Promise.all([
   readFile(new URL("../public/index.html", import.meta.url), "utf8"),
   readFile(new URL("../public/app.js", import.meta.url), "utf8"),
+  readFile(new URL("../public/style.css", import.meta.url), "utf8"),
 ]);
 assert.match(html, /<title>Subverta \| Apurador de Verbas Indenizatórias<\/title>/);
 assert.match(html, /id="login-olho"/);
@@ -87,5 +88,6 @@ assert.match(app, /Exportar XLSX/);
 assert.match(app, /"tp_valor"/);
 assert.match(app, /TOTAL BASE S-5001 \(tpValor 11\)/);
 assert.match(app, /tpvalor-informativo/);
+assert.match(css, /dialog\.consulta\.detalhe \.consulta-cabeca\{[^}]*position:sticky;top:0/);
 
 console.log("detalhe/exportar ok: composição agregada, CSV e XLSX sem biblioteca");
